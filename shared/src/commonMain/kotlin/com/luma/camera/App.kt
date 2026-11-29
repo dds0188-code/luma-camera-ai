@@ -147,7 +147,7 @@ fun App(
                     }
                     Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
                         Text("LUMA CAMERA", color = TextMain, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("온디바이스 촬영 어시스턴트", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        Text("온디바이스 촬영 어시스턴트 · LOCAL AI", color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
                     Button(
                         onClick = onToggleCamera,
@@ -156,14 +156,6 @@ fun App(
                         colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Accent),
                         shape = CircleShape
                     ) { Text(if (isFrontCamera) "전면" else "후면", style = MaterialTheme.typography.labelSmall) }
-                    Row(
-                        modifier = Modifier.clip(CircleShape).background(Panel).padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(Accent))
-                        Text("LOCAL AI", color = Accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    }
                 }
 
                 Row(
