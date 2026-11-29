@@ -486,7 +486,7 @@ private fun LumaCameraApplication() {
             }
         }
     )
-        Box(Modifier.align(Alignment.TopEnd).padding(top = 48.dp, end = 10.dp)) { AppUpdateController() }
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp)) { AppUpdateController() }
     }
 }
 
