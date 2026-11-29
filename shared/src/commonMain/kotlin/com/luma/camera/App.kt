@@ -122,15 +122,18 @@ fun App(
     gridMode: String = "삼분할",
     onGridModeChange: (String) -> Unit = {},
     captureAspectRatio: String = "3:4",
-    onCaptureAspectRatioChange: (String) -> Unit = {}
+    onCaptureAspectRatioChange: (String) -> Unit = {},
+    aiGuideCenterX: Double = 0.5,
+    aiGuideCenterY: Double = 0.5,
+    aiGuideAreaRatio: Double = 0.0
 ) {
     var activeCategory by remember { mutableStateOf("AI 가이드") }
     val categories = listOf("AI 가이드", "렌즈·노출", "촬영 설정", "사진 결과")
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = Background) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -279,8 +282,8 @@ fun App(
                 }
                 }
                 Box(
-                    modifier = Modifier.fillMaxWidth().weight(1.18f)
-                        .clip(RoundedCornerShape(25.dp)).background(PanelRaised)
+                    modifier = Modifier.fillMaxWidth().weight(2.05f)
+                        .clip(RoundedCornerShape(15.dp)).background(PanelRaised)
                 ) {
                     cameraPreview()
                     if (focusPeakingEnabled && focusPeakingPoints.isNotEmpty()) {
@@ -310,6 +313,9 @@ fun App(
                         }
                     }
                     CompositionGrid(Modifier.fillMaxSize(), gridMode)
+                    AiCompositionOverlay(
+                        Modifier.fillMaxSize(), aiGuideCenterX, aiGuideCenterY, aiGuideAreaRatio
+                    )
                     Row(
                         modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
                             .clip(CircleShape).background(Color(0x99080B0F)).padding(horizontal = 11.dp, vertical = 7.dp),
@@ -328,13 +334,6 @@ fun App(
                         Text(if (levelOk) "수평 양호" else "수평 조정", color = if (levelOk) Accent else Warning, style = MaterialTheme.typography.labelSmall)
                         Text("${"%.1f".format(abs(horizonTiltDegrees))}°", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
-                    Text(
-                        compositionGuidance,
-                        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                            .background(Color(0xD9080B0F)).padding(horizontal = 13.dp, vertical = 11.dp),
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelMedium
-                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -468,25 +467,38 @@ fun App(
                                         onValueChange = { onManualIsoChange(it.toInt().coerceIn(manualIsoMin, manualIsoMax)) },
                                         valueRange = manualIsoMin.toFloat()..manualIsoMax.coerceAtLeast(manualIsoMin + 1).toFloat()
                                     )
-                                    Text("셔터 속도", color = TextMain, style = MaterialTheme.typography.labelMedium)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        listOf(33_333_333L to "1/30", 16_666_667L to "1/60", 8_000_000L to "1/125", 4_000_000L to "1/250", 2_000_000L to "1/500").forEach { (speed, label) ->
-                                            val selected = kotlin.math.abs(manualShutterNs - speed) < 1_000_000L
-                                            Button(
-                                                onClick = { onManualShutterChange(speed) },
-                                                modifier = Modifier.weight(1f).height(32.dp),
-                                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 0.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = if (selected) Accent else Panel, contentColor = if (selected) Color(0xFF10170B) else Muted),
-                                                shape = CircleShape
-                                            ) { Text(label, style = MaterialTheme.typography.labelSmall) }
-                                        }
+                                    val minShutterNs = 500_000L
+                                    val maxShutterNs = 30_000_000_000L
+                                    val safeShutterNs = manualShutterNs.coerceIn(minShutterNs, maxShutterNs)
+                                    val shutterProgress = (
+                                        kotlin.math.ln(safeShutterNs.toDouble() / minShutterNs) /
+                                            kotlin.math.ln(maxShutterNs.toDouble() / minShutterNs)
+                                        ).toFloat().coerceIn(0f, 1f)
+                                    val shutterLabel = if (safeShutterNs >= 1_000_000_000L) {
+                                        "${"%.1f".format(safeShutterNs / 1_000_000_000.0)}초"
+                                    } else {
+                                        "1/${(1_000_000_000.0 / safeShutterNs).toInt()}"
                                     }
-                                    Button(
-                                        onClick = onApplyManualExposure,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF10170B)),
-                                        shape = CircleShape
-                                    ) { Text("수동 설정 적용 · ISO $manualIso · ${"%.0f".format(1_000_000_000.0 / manualShutterNs)}분의 1초") }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("셔터스피드", color = TextMain, modifier = Modifier.weight(1f))
+                                        Text(shutterLabel, color = Accent, fontWeight = FontWeight.Bold)
+                                    }
+                                    Slider(
+                                        value = shutterProgress,
+                                        onValueChange = { progress ->
+                                            val ns = kotlin.math.exp(
+                                                kotlin.math.ln(minShutterNs.toDouble()) +
+                                                    progress * kotlin.math.ln(maxShutterNs.toDouble() / minShutterNs)
+                                            ).toLong().coerceIn(minShutterNs, maxShutterNs)
+                                            onManualShutterChange(ns)
+                                        },
+                                        valueRange = 0f..1f
+                                    )
+                                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                        Text("1/2000초", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                        Text("30초", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Text("ISO와 셔터스피드는 조절하는 즉시 실시간 반영됩니다.", color = Accent, style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
@@ -648,6 +660,57 @@ fun App(
                 Text(captureStatus, modifier = Modifier.fillMaxWidth(), color = Muted, style = MaterialTheme.typography.labelSmall)
             }
         }
+    }
+}
+
+
+@Composable
+private fun AiCompositionOverlay(
+    modifier: Modifier,
+    centerX: Double,
+    centerY: Double,
+    areaRatio: Double
+) {
+    if (areaRatio <= 0.001) return
+    Canvas(modifier = modifier) {
+        val cx = centerX.toFloat().coerceIn(0.05f, 0.95f) * size.width
+        val cy = centerY.toFloat().coerceIn(0.05f, 0.95f) * size.height
+        val area = areaRatio.toFloat().coerceIn(0.002f, 0.72f)
+        val boxW = (kotlin.math.sqrt(area * 0.72f) * size.width).coerceIn(34.dp.toPx(), size.width * 0.72f)
+        val boxH = (kotlin.math.sqrt(area / 0.72f) * size.height).coerceIn(42.dp.toPx(), size.height * 0.72f)
+        val left = (cx - boxW / 2f).coerceIn(4.dp.toPx(), (size.width - boxW - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
+        val top = (cy - boxH / 2f).coerceIn(4.dp.toPx(), (size.height - boxH - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
+        val stroke = 2.dp.toPx()
+        val corner = 14.dp.toPx()
+        val guideColor = Color(0xFFB7F36B)
+        drawRoundRect(
+            color = guideColor.copy(alpha = 0.16f),
+            topLeft = Offset(left, top),
+            size = androidx.compose.ui.geometry.Size(boxW, boxH),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+        )
+        val tick = 13.dp.toPx()
+        listOf(
+            Offset(left, top) to Offset(left + tick, top),
+            Offset(left, top) to Offset(left, top + tick),
+            Offset(left + boxW - tick, top) to Offset(left + boxW, top),
+            Offset(left + boxW, top) to Offset(left + boxW, top + tick),
+            Offset(left, top + boxH - tick) to Offset(left, top + boxH),
+            Offset(left, top + boxH) to Offset(left + tick, top + boxH),
+            Offset(left + boxW - tick, top + boxH) to Offset(left + boxW, top + boxH),
+            Offset(left + boxW, top + boxH - tick) to Offset(left + boxW, top + boxH)
+        ).forEach { (start, end) ->
+            drawLine(guideColor, start, end, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+        }
+        val targetX = when {
+            centerX < 0.38 -> size.width * 0.66f
+            centerX > 0.62 -> size.width * 0.34f
+            else -> if (centerX < 0.5) size.width * 0.66f else size.width * 0.34f
+        }
+        val targetY = centerY.toFloat().coerceIn(0.22f, 0.78f) * size.height
+        drawCircle(guideColor.copy(alpha = 0.85f), radius = 3.dp.toPx(), center = Offset(targetX, targetY))
+        drawCircle(guideColor.copy(alpha = 0.42f), radius = 9.dp.toPx(), center = Offset(targetX, targetY), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
     }
 }
 
