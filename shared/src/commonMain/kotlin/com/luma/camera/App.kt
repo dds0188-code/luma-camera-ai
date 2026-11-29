@@ -709,8 +709,25 @@ private fun AiCompositionOverlay(
             else -> if (centerX < 0.5) size.width * 0.66f else size.width * 0.34f
         }
         val targetY = centerY.toFloat().coerceIn(0.22f, 0.78f) * size.height
+        val targetLeft = (targetX - boxW * 0.46f).coerceIn(4.dp.toPx(), (size.width - boxW * 0.92f - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
+        val targetTop = (targetY - boxH * 0.46f).coerceIn(4.dp.toPx(), (size.height - boxH * 0.92f - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
+        drawLine(
+            guideColor.copy(alpha = 0.58f),
+            Offset(cx, cy),
+            Offset(targetX, targetY),
+            strokeWidth = 1.dp.toPx()
+        )
+        drawRoundRect(
+            color = guideColor.copy(alpha = 0.78f),
+            topLeft = Offset(targetLeft, targetTop),
+            size = androidx.compose.ui.geometry.Size(boxW * 0.92f, boxH * 0.92f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = 1.6.dp.toPx(),
+                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))
+            )
+        )
         drawCircle(guideColor.copy(alpha = 0.85f), radius = 3.dp.toPx(), center = Offset(targetX, targetY))
-        drawCircle(guideColor.copy(alpha = 0.42f), radius = 9.dp.toPx(), center = Offset(targetX, targetY), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
     }
 }
 
