@@ -170,6 +170,9 @@ private fun LumaCameraApplication() {
     var faceArea by remember { mutableStateOf(0.0) }
     var detectedSubjectGuidance by remember { mutableStateOf("") }
     var detectedSubjectAreaRatio by remember { mutableStateOf(0.0) }
+    var aiGuideCenterX by remember { mutableStateOf(0.5) }
+    var aiGuideCenterY by remember { mutableStateOf(0.5) }
+    var aiGuideAreaRatio by remember { mutableStateOf(0.0) }
     var horizonTilt by remember { mutableStateOf(0f) }
     var cameraPitchDegrees by remember { mutableStateOf(0f) }
     var shootingIntent by remember { mutableStateOf(ShootingIntent.PORTRAIT) }
@@ -296,8 +299,14 @@ private fun LumaCameraApplication() {
         manualIsoMin = manualIsoRange.first,
         manualIsoMax = manualIsoRange.last,
         manualShutterNs = manualShutterNs,
-        onManualIsoChange = { manualIso = it },
-        onManualShutterChange = { manualShutterNs = it },
+        onManualIsoChange = { value ->
+            manualIso = value
+            if (manualExposureEnabled && !lowLightBoostEnabled) manualExposureAction?.invoke(true, value, manualShutterNs)
+        },
+        onManualShutterChange = { value ->
+            manualShutterNs = value
+            if (manualExposureEnabled && !lowLightBoostEnabled) manualExposureAction?.invoke(true, manualIso, value)
+        },
         onManualExposureToggle = { enabled ->
             if (enabled && lowLightBoostEnabled) {
                 captureStatus = "수동 노출을 사용하려면 먼저 저조도 부스트를 해제하세요."
@@ -358,12 +367,16 @@ private fun LumaCameraApplication() {
         onShootingIntentChange = { intent ->
             shootingIntent = intent
             faceArea = 0.0
+            aiGuideAreaRatio = 0.0
             detectedSubjectGuidance = ""
             detectedSubjectAreaRatio = 0.0
             faceGuidance = if (intent == ShootingIntent.PORTRAIT) "인물 모드 · 얼굴 구도 분석" else "${intent.label} 피사체 위치 분석 중"
         },
         captureAspectRatio = captureAspectRatio,
         onCaptureAspectRatioChange = { captureAspectRatio = it },
+        aiGuideCenterX = aiGuideCenterX,
+        aiGuideCenterY = aiGuideCenterY,
+        aiGuideAreaRatio = aiGuideAreaRatio,
         adviceSummary = sceneAdvice.summary,
         adviceLines = sceneAdvice.recommendations,
         suggestedZoomRatio = sceneAdvice.suggestedZoomRatio,
@@ -452,12 +465,16 @@ private fun LumaCameraApplication() {
                     },
                     onFaceDetected = { x, y, area ->
                         faceCenterX = x; faceCenterY = y; faceArea = area
+                        aiGuideCenterX = x; aiGuideCenterY = y; aiGuideAreaRatio = area
                         faceGuidance = "얼굴 피사체 감지 · 구도 분석 중"
                     },
-                    onFaceLost = { faceArea = 0.0; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
+                    onFaceLost = { faceArea = 0.0; aiGuideAreaRatio = 0.0; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
                     onDetectedSubjects = { subjects ->
                         val result = SubjectCompositionAnalyzer.analyze(subjects)
                         detectedSubjectAreaRatio = result?.areaRatio ?: 0.0
+                        aiGuideCenterX = result?.centerX ?: 0.5
+                        aiGuideCenterY = result?.centerY ?: 0.5
+                        aiGuideAreaRatio = result?.areaRatio ?: 0.0
                         detectedSubjectGuidance = result?.let { (it.label?.let { label -> "$label · " } ?: "") + it.guidance }.orEmpty()
                     }
                 )
@@ -468,7 +485,7 @@ private fun LumaCameraApplication() {
             }
         }
     )
-        Box(Modifier.align(Alignment.TopEnd)) { AppUpdateController() }
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 48.dp, end = 10.dp)) { AppUpdateController() }
     }
 }
 
