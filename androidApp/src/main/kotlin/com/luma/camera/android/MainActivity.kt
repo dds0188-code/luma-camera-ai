@@ -45,6 +45,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -139,6 +140,8 @@ private fun LumaCameraApplication() {
     var manualIsoRange by remember { mutableStateOf(100..800) }
     var manualIso by remember { mutableStateOf(100) }
     var manualShutterNs by remember { mutableStateOf(16_666_667L) }
+    var manualShutterMinNs by remember { mutableStateOf(500_000L) }
+    var manualShutterMaxNs by remember { mutableStateOf(30_000_000_000L) }
     var manualFocusAction by remember { mutableStateOf<((Boolean, Float) -> Unit)?>(null) }
     var manualFocusSupported by remember { mutableStateOf(false) }
     var manualFocusEnabled by remember { mutableStateOf(false) }
@@ -300,6 +303,8 @@ private fun LumaCameraApplication() {
         manualIsoMin = manualIsoRange.first,
         manualIsoMax = manualIsoRange.last,
         manualShutterNs = manualShutterNs,
+        manualShutterMinNs = manualShutterMinNs,
+        manualShutterMaxNs = manualShutterMaxNs,
         onManualIsoChange = { value ->
             manualIso = value
             if (manualExposureEnabled && !lowLightBoostEnabled) manualExposureAction?.invoke(true, value, manualShutterNs)
@@ -426,11 +431,16 @@ private fun LumaCameraApplication() {
                         exposureHistogram = histogram
                         exposureWarning = warning
                     },
-                    onManualExposureSupport = { supported, minimum, maximum ->
-                        manualExposureSupported = supported
-                        if (supported) {
+                    onManualExposureSupport = { supported, minimum, maximum, shutterMinimum, shutterMaximum ->
+                        val uiShutterMinimum = maxOf(500_000L, shutterMinimum)
+                        val uiShutterMaximum = minOf(30_000_000_000L, shutterMaximum)
+                        manualExposureSupported = supported && uiShutterMaximum >= uiShutterMinimum
+                        if (manualExposureSupported) {
                             manualIsoRange = minimum..maximum
                             manualIso = manualIso.coerceIn(minimum, maximum)
+                            manualShutterMinNs = uiShutterMinimum
+                            manualShutterMaxNs = uiShutterMaximum
+                            manualShutterNs = manualShutterNs.coerceIn(uiShutterMinimum, uiShutterMaximum)
                         } else {
                             manualExposureEnabled = false
                         }
@@ -486,7 +496,7 @@ private fun LumaCameraApplication() {
             }
         }
     )
-        Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp)) { AppUpdateController() }
+        Box(Modifier.align(Alignment.BottomEnd).padding(bottom = 150.dp, end = 8.dp)) { AppUpdateController() }
     }
 }
 
@@ -511,7 +521,7 @@ private fun CameraPreview(
     onFocusPeakingPoints: (List<FocusPeakingPoint>) -> Unit,
     zebraExposureEnabled: Boolean,
     onZebraMarks: (List<ZebraMark>) -> Unit,
-    onManualExposureSupport: (Boolean, Int, Int) -> Unit,
+    onManualExposureSupport: (Boolean, Int, Int, Long, Long) -> Unit,
     onTorchActionAvailable: (((Boolean) -> Unit)?) -> Unit,
     onTorchInfo: (Boolean) -> Unit,
     onLowLightBoostActionAvailable: (((Boolean) -> Unit)?) -> Unit,
@@ -790,7 +800,7 @@ private fun CameraPreview(
                     isoRange != null && isoRange.lower > 0 &&
                     shutterRange != null && shutterRange.lower > 0 &&
                     camera2Control != null
-                onManualExposureSupport(manualExposureAvailable, isoRange?.lower ?: 100, isoRange?.upper ?: 800)
+                onManualExposureSupport(manualExposureAvailable, isoRange?.lower ?: 100, isoRange?.upper ?: 800, shutterRange?.lower ?: 500_000L, shutterRange?.upper ?: 30_000_000_000L)
                 onManualFocusActionAvailable { enabled, requestedDistance ->
                     if (!manualFocusAvailable || camera2Control == null) {
                         onCaptureStatus("이 렌즈는 수동 초점을 지원하지 않습니다.")
@@ -1054,7 +1064,7 @@ private fun CameraPreview(
                 onFocusPeakingPoints(emptyList())
                 onZebraMarks(emptyList())
                 onManualFocusSupport(false, 0f)
-                onManualExposureSupport(false, 100, 800)
+                onManualExposureSupport(false, 100, 800, 500_000L, 30_000_000_000L)
                 onTorchActionAvailable(null)
                 onLowLightBoostActionAvailable(null)
                 onLowLightBoostSupport(false)
@@ -1079,7 +1089,7 @@ private fun CameraPreview(
             onFocusPeakingPoints(emptyList())
             onZebraMarks(emptyList())
             onManualFocusSupport(false, 0f)
-            onManualExposureSupport(false, 100, 800)
+            onManualExposureSupport(false, 100, 800, 500_000L, 30_000_000_000L)
             onTorchActionAvailable(null)
             onLowLightBoostActionAvailable(null)
             onLowLightBoostSupport(false)
