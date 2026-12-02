@@ -500,9 +500,10 @@ private fun LumaCameraApplication() {
                         val result = SubjectCompositionAnalyzer.analyze(subjects, aiGuideCenterX, aiGuideCenterY)
                         detectedSubjectAreaRatio = result?.areaRatio ?: 0.0
                         if (result != null) {
-                            aiGuideCenterX = result.centerX
-                            aiGuideCenterY = result.centerY
-                            aiGuideAreaRatio = result.areaRatio
+                            // Smooth box motion so one noisy detector frame cannot jerk the guide.
+                            aiGuideCenterX = aiGuideCenterX * 0.62 + result.centerX * 0.38
+                            aiGuideCenterY = aiGuideCenterY * 0.62 + result.centerY * 0.38
+                            aiGuideAreaRatio = aiGuideAreaRatio * 0.62 + result.areaRatio * 0.38
                             if (!aiGuideTargetLocked) {
                                 aiGuideTargetX = if (result.centerX < 0.5) 0.66 else 0.34
                                 aiGuideTargetLocked = true
