@@ -317,8 +317,14 @@ fun App(
                     )
                     if (focusPointVisible) {
                         Canvas(Modifier.fillMaxSize()) {
-                            val fx = focusPointX.toFloat().coerceIn(0f, 1f) * size.width
-                            val fy = focusPointY.toFloat().coerceIn(0f, 1f) * size.height
+                            val ratioParts = captureAspectRatio.split(":").mapNotNull { it.toFloatOrNull() }
+                            val frameRatio = if (ratioParts.size == 2 && ratioParts.all { it > 0f }) ratioParts[0] / ratioParts[1] else 3f / 4f
+                            val frameWidth = if (size.height * frameRatio <= size.width) size.height * frameRatio else size.width
+                            val frameHeight = frameWidth / frameRatio
+                            val originX = (size.width - frameWidth) / 2f
+                            val originY = (size.height - frameHeight) / 2f
+                            val fx = originX + focusPointX.toFloat().coerceIn(0f, 1f) * frameWidth
+                            val fy = originY + focusPointY.toFloat().coerceIn(0f, 1f) * frameHeight
                             drawCircle(Color(0xFFFFD84D), 34.dp.toPx(), Offset(fx, fy), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
                             drawLine(Color(0xFFFFD84D), Offset(fx - 12.dp.toPx(), fy), Offset(fx + 12.dp.toPx(), fy), 1.5.dp.toPx())
                             drawLine(Color(0xFFFFD84D), Offset(fx, fy - 12.dp.toPx()), Offset(fx, fy + 12.dp.toPx()), 1.5.dp.toPx())
