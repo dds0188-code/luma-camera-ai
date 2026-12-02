@@ -73,7 +73,7 @@ object GuidedShootingDirector {
                 targetZoomRatio = targetZoom,
                 targetCenterX = targetX,
                 targetCenterY = 0.50,
-                instruction = "촬영 준비 완료 · 초점과 노출을 확인하고 촬영하세요."
+                instruction = "4단계 · 촬영 준비 완료 · 초점과 노출을 확인하고 촬영하세요."
             )
         }
 
@@ -102,15 +102,15 @@ object GuidedShootingDirector {
             GuidedStage.ZOOM -> if (targetZoom == null) {
                 "현재 배율을 유지하세요. 불필요한 확대는 하지 않습니다."
             } else {
-                "각도 확인 완료 · 배율을 ${"%.1f".format(targetZoom)}×에 맞춰보세요."
+                "2단계 · 각도 확인 완료 · 배율을 ${"%.1f".format(targetZoom)}×에 맞춰보세요."
             }
             GuidedStage.COMPOSITION -> if (!input.subjectDetected) {
-                "주요 피사체를 화면에 담아주세요. 감지되면 배치 위치를 안내합니다."
+                "3단계 · 주요 피사체를 화면에 담아주세요. 감지되면 배치 위치를 안내합니다."
             } else {
                 val side = if (nextTargetX < 0.5) "왼쪽" else "오른쪽"
-                "배율 확인 완료 · 주요 피사체를 ${side} 삼분할 지점으로 옮기고 주변 여백을 남겨보세요."
+                "3단계 · 배율 확인 완료 · 주요 피사체를 ${side} 삼분할 지점으로 옮기고 주변 여백을 남겨보세요."
             }
-            GuidedStage.READY -> "촬영 준비 완료 · 초점, 노출, 배경 가장자리를 확인하고 촬영하세요."
+            GuidedStage.READY -> "4단계 · 촬영 준비 완료 · 초점, 노출, 배경 가장자리를 확인하고 촬영하세요."
         }
         return GuidedShootingState(
             stage = nextStage,
