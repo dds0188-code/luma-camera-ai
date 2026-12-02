@@ -69,8 +69,8 @@ class GuidedShootingDirectorTest {
     }
 
     @Test fun recommendedZoomIsClampedToDeviceRange() {
-        var state = GuidedShootingDirector.start(input(area = 0.001))
-        repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.001)) }
+        var state = GuidedShootingDirector.start(input(area = 0.0005))
+        repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.0005)) }
         assertEquals(GuidedStage.ZOOM, state.stage)
         assertEquals(8f, state.targetZoomRatio ?: Float.NaN)
     }
