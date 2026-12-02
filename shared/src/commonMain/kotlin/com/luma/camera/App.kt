@@ -310,15 +310,6 @@ fun App(
                     AiCompositionOverlay(
                         Modifier.fillMaxSize(), aiGuideCenterX, aiGuideCenterY, aiGuideAreaRatio
                     )
-                    Row(
-                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
-                            .clip(CircleShape).background(Color(0x99080B0F)).padding(horizontal = 11.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFF625F)))
-                        Text("LIVE GUIDE", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    }
                     Column(
                         modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
                             .clip(RoundedCornerShape(13.dp)).background(Color(0x99080B0F)).padding(horizontal = 10.dp, vertical = 7.dp),
@@ -359,7 +350,7 @@ fun App(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("AI 포토그래퍼 · 실시간 디렉팅", color = TextMain, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("AI 구도 추천", color = TextMain, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Text(adviceSummary.ifBlank { "장면에 맞는 촬영 구도를 분석합니다." }, color = Muted, style = MaterialTheme.typography.bodySmall)
                         }
                         if (suggestedZoomRatio != null) {
