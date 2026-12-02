@@ -19,6 +19,7 @@ import android.provider.MediaStore
 import android.util.Log
 import android.util.Rational
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.core.view.WindowCompat
@@ -46,6 +47,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -177,6 +180,11 @@ private fun LumaCameraApplication() {
     var aiGuideCenterX by remember { mutableStateOf(0.5) }
     var aiGuideCenterY by remember { mutableStateOf(0.5) }
     var aiGuideAreaRatio by remember { mutableStateOf(0.0) }
+    var aiGuideTargetX by remember { mutableStateOf(0.66) }
+    var aiGuideTargetLocked by remember { mutableStateOf(false) }
+    var focusPointX by remember { mutableStateOf(0.5) }
+    var focusPointY by remember { mutableStateOf(0.5) }
+    var focusPointVisible by remember { mutableStateOf(false) }
     var horizonTilt by remember { mutableStateOf(0f) }
     var cameraPitchDegrees by remember { mutableStateOf(0f) }
     var shootingIntent by remember { mutableStateOf(ShootingIntent.PORTRAIT) }
@@ -374,6 +382,8 @@ private fun LumaCameraApplication() {
             shootingIntent = intent
             faceArea = 0.0
             aiGuideAreaRatio = 0.0
+            aiGuideTargetLocked = false
+            aiGuideTargetX = 0.66
             detectedSubjectGuidance = ""
             detectedSubjectAreaRatio = 0.0
             faceGuidance = if (intent == ShootingIntent.PORTRAIT) "인물 모드 · 얼굴 구도 분석" else "${intent.label} 피사체 위치 분석 중"
@@ -383,6 +393,11 @@ private fun LumaCameraApplication() {
         aiGuideCenterX = aiGuideCenterX,
         aiGuideCenterY = aiGuideCenterY,
         aiGuideAreaRatio = aiGuideAreaRatio,
+        aiGuideTargetX = aiGuideTargetX,
+        focusPointX = focusPointX,
+        focusPointY = focusPointY,
+        focusPointVisible = focusPointVisible,
+        updateContent = { AppUpdateController() },
         adviceSummary = sceneAdvice.summary,
         adviceLines = sceneAdvice.recommendations,
         suggestedZoomRatio = sceneAdvice.suggestedZoomRatio,
@@ -480,12 +495,19 @@ private fun LumaCameraApplication() {
                         faceGuidance = "얼굴 피사체 감지 · 구도 분석 중"
                     },
                     onFaceLost = { faceArea = 0.0; aiGuideAreaRatio = 0.0; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
+                    onFocusPoint = { x, y -> focusPointX = x; focusPointY = y; focusPointVisible = true },
                     onDetectedSubjects = { subjects ->
-                        val result = SubjectCompositionAnalyzer.analyze(subjects)
+                        val result = SubjectCompositionAnalyzer.analyze(subjects, aiGuideCenterX, aiGuideCenterY)
                         detectedSubjectAreaRatio = result?.areaRatio ?: 0.0
-                        aiGuideCenterX = result?.centerX ?: 0.5
-                        aiGuideCenterY = result?.centerY ?: 0.5
-                        aiGuideAreaRatio = result?.areaRatio ?: 0.0
+                        if (result != null) {
+                            aiGuideCenterX = result.centerX
+                            aiGuideCenterY = result.centerY
+                            aiGuideAreaRatio = result.areaRatio
+                            if (!aiGuideTargetLocked) {
+                                aiGuideTargetX = if (result.centerX < 0.5) 0.66 else 0.34
+                                aiGuideTargetLocked = true
+                            }
+                        } else aiGuideAreaRatio = 0.0
                         detectedSubjectGuidance = result?.let { (it.label?.let { label -> "$label · " } ?: "") + it.guidance }.orEmpty()
                     }
                 )
@@ -537,7 +559,8 @@ private fun CameraPreview(
     onSceneLabels: (List<SceneLabelInput>) -> Unit,
     onFaceDetected: (Double, Double, Double) -> Unit,
     onFaceLost: () -> Unit,
-    onDetectedSubjects: (List<DetectedSubjectInput>) -> Unit
+    onDetectedSubjects: (List<DetectedSubjectInput>) -> Unit,
+    onFocusPoint: (Double, Double) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -969,16 +992,33 @@ private fun CameraPreview(
                         }, mainExecutor)
                     }
                 }
+                var pinchInProgress = false
+                val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    override fun onScaleBegin(detector: ScaleGestureDetector): Boolean { pinchInProgress = true; return true }
+                    override fun onScale(detector: ScaleGestureDetector): Boolean {
+                        val zoom = boundCamera.cameraInfo.zoomState.value ?: return true
+                        val target = (zoom.zoomRatio * detector.scaleFactor).coerceIn(zoom.minZoomRatio, zoom.maxZoomRatio)
+                        boundCamera.cameraControl.setZoomRatio(target)
+                        return true
+                    }
+                    override fun onScaleEnd(detector: ScaleGestureDetector) { previewView.post { pinchInProgress = false } }
+                })
                 previewView.setOnTouchListener { _, event ->
-                    when (event.action) {
-                        MotionEvent.ACTION_DOWN -> true
+                    scaleDetector.onTouchEvent(event)
+                    when (event.actionMasked) {
                         MotionEvent.ACTION_UP -> {
-                            val point = previewView.meteringPointFactory.createPoint(event.x, event.y)
-                            val action = FocusMeteringAction.Builder(point).build()
-                            boundCamera.cameraControl.startFocusAndMetering(action)
-                                .addListener({ onCaptureStatus("선택한 위치에 초점을 맞추는 중…") }, mainExecutor)
+                            if (!pinchInProgress && event.pointerCount == 1) {
+                                val point = previewView.meteringPointFactory.createPoint(event.x, event.y)
+                                boundCamera.cameraControl.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+                                onCaptureStatus("선택한 위치에 초점을 맞추는 중…")
+                                onFocusPoint(
+                                    (event.x / previewView.width.coerceAtLeast(1)).coerceIn(0f, 1f).toDouble(),
+                                    (event.y / previewView.height.coerceAtLeast(1)).coerceIn(0f, 1f).toDouble()
+                                )
+                            }
                             true
                         }
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> true
                         else -> true
                     }
                 }
@@ -1106,7 +1146,16 @@ private fun CameraPreview(
             objectDetector.close()
         }
     }
-    AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+    val ratioParts = captureAspectRatio.split(":").mapNotNull { it.toIntOrNull() }
+    val selectedRatio = if (ratioParts.size == 2 && ratioParts.all { it > 0 }) ratioParts[0].toFloat() / ratioParts[1].toFloat() else 3f / 4f
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        val previewWidth = if (maxHeight * selectedRatio <= maxWidth) maxHeight * selectedRatio else maxWidth
+        val previewHeight = previewWidth / selectedRatio
+        AndroidView(factory = { previewView }, modifier = Modifier.width(previewWidth).height(previewHeight))
+    }
 }
 
 
