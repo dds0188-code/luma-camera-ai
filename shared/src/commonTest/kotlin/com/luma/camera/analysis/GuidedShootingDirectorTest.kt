@@ -56,8 +56,8 @@ class GuidedShootingDirectorTest {
     @Test fun skipsZoomWhenNoUsefulOpticalChangeIsIndicated() {
         var state = GuidedShootingDirector.start(input(area = 0.18))
         repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.18)) }
-        assertEquals(GuidedStage.ZOOM, state.stage)
-        assertEquals(8f, state.targetZoomRatio ?: Float.NaN)
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        assertNull(state.targetZoomRatio)
     }
 
     @Test fun doesNotDeclareCompositionReadyWithoutDetectedSubject() {
@@ -71,7 +71,7 @@ class GuidedShootingDirectorTest {
     @Test fun recommendedZoomIsClampedToDeviceRange() {
         var state = GuidedShootingDirector.start(input(area = 0.001))
         repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.001)) }
-        assertEquals(GuidedStage.COMPOSITION, state.stage)
-        assertNull(state.targetZoomRatio)
+        assertEquals(GuidedStage.ZOOM, state.stage)
+        assertEquals(8f, state.targetZoomRatio ?: Float.NaN)
     }
 }
