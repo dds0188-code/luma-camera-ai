@@ -60,8 +60,11 @@ object GuidedShootingDirector {
         val centerX = input.subjectCenterX.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.5
         val centerY = input.subjectCenterY.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.5
         val targetPitch = targetPitch(input.intent)
-        val targetZoom = recommendedZoom(area, safeZoom, minZoom, maxZoom)
-        val targetX = preferredThird(centerX)
+        // Lock the zoom target when entering the zoom stage; never chase a moving target
+        // as the user changes zoom while trying to reach the recommendation.
+        val targetZoom = previous.targetZoomRatio ?: recommendedZoom(area, safeZoom, minZoom, maxZoom)
+        // Keep the chosen third fixed throughout composition guidance to prevent left/right flipping.
+        val targetX = if (previous.stage == GuidedStage.COMPOSITION) previous.targetCenterX else preferredThird(centerX)
         val pitchTolerance = if (input.intent == ShootingIntent.FOOD) 9.0 else 5.0
 
         if (previous.stage == GuidedStage.READY) {
