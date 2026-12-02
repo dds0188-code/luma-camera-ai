@@ -127,10 +127,15 @@ fun App(
     onCaptureAspectRatioChange: (String) -> Unit = {},
     aiGuideCenterX: Double = 0.5,
     aiGuideCenterY: Double = 0.5,
-    aiGuideAreaRatio: Double = 0.0
+    aiGuideAreaRatio: Double = 0.0,
+    aiGuideTargetX: Double = 0.66,
+    focusPointX: Double = 0.5,
+    focusPointY: Double = 0.5,
+    focusPointVisible: Boolean = false,
+    updateContent: @Composable () -> Unit = {}
 ) {
-    var activeCategory by remember { mutableStateOf("AI 가이드") }
-    val categories = listOf("AI 가이드", "렌즈·노출", "촬영 설정", "사진 결과")
+    var activeCategory by remember { mutableStateOf("") }
+    val categories = listOf("AI 가이드", "렌즈·노출", "촬영 설정", "사진 결과", "업데이트")
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = Background) {
             Column(
@@ -276,7 +281,7 @@ fun App(
                 }
                 }
                 Box(
-                    modifier = Modifier.fillMaxWidth().weight(3.4f)
+                    modifier = Modifier.fillMaxWidth().weight(2.3f)
                         .clip(RoundedCornerShape(15.dp)).background(PanelRaised)
                 ) {
                     cameraPreview()
@@ -308,8 +313,17 @@ fun App(
                     }
                     CompositionGrid(Modifier.fillMaxSize(), gridMode)
                     AiCompositionOverlay(
-                        Modifier.fillMaxSize(), aiGuideCenterX, aiGuideCenterY, aiGuideAreaRatio
+                        Modifier.fillMaxSize(), aiGuideCenterX, aiGuideCenterY, aiGuideAreaRatio, aiGuideTargetX
                     )
+                    if (focusPointVisible) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val fx = focusPointX.toFloat().coerceIn(0f, 1f) * size.width
+                            val fy = focusPointY.toFloat().coerceIn(0f, 1f) * size.height
+                            drawCircle(Color(0xFFFFD84D), 34.dp.toPx(), Offset(fx, fy), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                            drawLine(Color(0xFFFFD84D), Offset(fx - 12.dp.toPx(), fy), Offset(fx + 12.dp.toPx(), fy), 1.5.dp.toPx())
+                            drawLine(Color(0xFFFFD84D), Offset(fx, fy - 12.dp.toPx()), Offset(fx, fy + 12.dp.toPx()), 1.5.dp.toPx())
+                        }
+                    }
                     Column(
                         modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
                             .clip(RoundedCornerShape(13.dp)).background(Color(0x99080B0F)).padding(horizontal = 10.dp, vertical = 7.dp),
@@ -327,8 +341,8 @@ fun App(
                     categories.forEach { category ->
                         val selected = activeCategory == category
                         Button(
-                            onClick = { activeCategory = category },
-                            modifier = Modifier.height(38.dp),
+                            onClick = { activeCategory = if (selected) "" else category },
+                            modifier = Modifier.height(44.dp),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 15.dp, vertical = 0.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (selected) Accent else Panel,
@@ -340,7 +354,7 @@ fun App(
                 }
 
                 Column(
-                    modifier = Modifier.fillMaxWidth().weight(0.72f).verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().weight(1.3f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     if (activeCategory == "AI 가이드") {
@@ -595,6 +609,10 @@ fun App(
 
                     }
 
+                    if (activeCategory == "업데이트") {
+                        updateContent()
+                    }
+
                     if (activeCategory == "사진 결과") {
                     if (cameraCapabilitySummary.isNotBlank()) {
                         InfoCard("기기 카메라 정보", cameraCapabilitySummary)
@@ -654,7 +672,8 @@ private fun AiCompositionOverlay(
     modifier: Modifier,
     centerX: Double,
     centerY: Double,
-    areaRatio: Double
+    areaRatio: Double,
+    targetCenterX: Double
 ) {
     if (areaRatio <= 0.001) return
     Canvas(modifier = modifier) {
@@ -688,11 +707,8 @@ private fun AiCompositionOverlay(
         ).forEach { (start, end) ->
             drawLine(guideColor, start, end, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
         }
-        val targetX = when {
-            centerX < 0.38 -> size.width * 0.66f
-            centerX > 0.62 -> size.width * 0.34f
-            else -> if (centerX < 0.5) size.width * 0.66f else size.width * 0.34f
-        }
+        // Keep the recommendation anchor stable; never flip it as the subject crosses the center.
+        val targetX = targetCenterX.toFloat().coerceIn(0.18f, 0.82f) * size.width
         val targetY = centerY.toFloat().coerceIn(0.22f, 0.78f) * size.height
         val targetLeft = (targetX - boxW * 0.46f).coerceIn(4.dp.toPx(), (size.width - boxW * 0.92f - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
         val targetTop = (targetY - boxH * 0.46f).coerceIn(4.dp.toPx(), (size.height - boxH * 0.92f - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
