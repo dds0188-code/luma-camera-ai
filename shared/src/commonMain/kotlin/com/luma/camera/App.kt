@@ -313,7 +313,7 @@ fun App(
                     }
                     CompositionGrid(Modifier.fillMaxSize(), gridMode)
                     AiCompositionOverlay(
-                        Modifier.fillMaxSize(), aiGuideCenterX, aiGuideCenterY, aiGuideAreaRatio, aiGuideTargetX
+                        Modifier.fillMaxSize(), aiGuideCenterX, aiGuideCenterY, aiGuideAreaRatio, aiGuideTargetX, captureAspectRatio
                     )
                     if (focusPointVisible) {
                         Canvas(Modifier.fillMaxSize()) {
@@ -673,17 +673,24 @@ private fun AiCompositionOverlay(
     centerX: Double,
     centerY: Double,
     areaRatio: Double,
-    targetCenterX: Double
+    targetCenterX: Double,
+    captureAspectRatio: String
 ) {
     if (areaRatio <= 0.001) return
+    val parts = captureAspectRatio.split(":").mapNotNull { it.toFloatOrNull() }
+    val frameRatio = if (parts.size == 2 && parts.all { it > 0f }) parts[0] / parts[1] else 3f / 4f
     Canvas(modifier = modifier) {
-        val cx = centerX.toFloat().coerceIn(0.05f, 0.95f) * size.width
-        val cy = centerY.toFloat().coerceIn(0.05f, 0.95f) * size.height
+        val frameWidth = if (size.height * frameRatio <= size.width) size.height * frameRatio else size.width
+        val frameHeight = frameWidth / frameRatio
+        val originX = (size.width - frameWidth) / 2f
+        val originY = (size.height - frameHeight) / 2f
+        val cx = originX + centerX.toFloat().coerceIn(0.05f, 0.95f) * frameWidth
+        val cy = originY + centerY.toFloat().coerceIn(0.05f, 0.95f) * frameHeight
         val area = areaRatio.toFloat().coerceIn(0.002f, 0.72f)
-        val boxW = (kotlin.math.sqrt(area * 0.72f) * size.width).coerceIn(34.dp.toPx(), size.width * 0.72f)
-        val boxH = (kotlin.math.sqrt(area / 0.72f) * size.height).coerceIn(42.dp.toPx(), size.height * 0.72f)
-        val left = (cx - boxW / 2f).coerceIn(4.dp.toPx(), (size.width - boxW - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
-        val top = (cy - boxH / 2f).coerceIn(4.dp.toPx(), (size.height - boxH - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
+        val boxW = (kotlin.math.sqrt(area * 0.72f) * frameWidth).coerceIn(34.dp.toPx(), frameWidth * 0.72f)
+        val boxH = (kotlin.math.sqrt(area / 0.72f) * frameHeight).coerceIn(42.dp.toPx(), frameHeight * 0.72f)
+        val left = (cx - boxW / 2f).coerceIn(originX + 4.dp.toPx(), (originX + frameWidth - boxW - 4.dp.toPx()).coerceAtLeast(originX + 4.dp.toPx()))
+        val top = (cy - boxH / 2f).coerceIn(originY + 4.dp.toPx(), (originY + frameHeight - boxH - 4.dp.toPx()).coerceAtLeast(originY + 4.dp.toPx()))
         val stroke = 2.dp.toPx()
         val corner = 14.dp.toPx()
         val guideColor = Color(0xFFB7F36B)
@@ -704,20 +711,15 @@ private fun AiCompositionOverlay(
             Offset(left, top + boxH) to Offset(left + tick, top + boxH),
             Offset(left + boxW - tick, top + boxH) to Offset(left + boxW, top + boxH),
             Offset(left + boxW, top + boxH - tick) to Offset(left + boxW, top + boxH)
-        ).forEach { (start, end) ->
-            drawLine(guideColor, start, end, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+        ).forEach { (from, to) ->
+            drawLine(guideColor, from, to, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
         }
-        // Keep the recommendation anchor stable; never flip it as the subject crosses the center.
-        val targetX = targetCenterX.toFloat().coerceIn(0.18f, 0.82f) * size.width
-        val targetY = centerY.toFloat().coerceIn(0.22f, 0.78f) * size.height
-        val targetLeft = (targetX - boxW * 0.46f).coerceIn(4.dp.toPx(), (size.width - boxW * 0.92f - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
-        val targetTop = (targetY - boxH * 0.46f).coerceIn(4.dp.toPx(), (size.height - boxH * 0.92f - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
-        drawLine(
-            guideColor.copy(alpha = 0.58f),
-            Offset(cx, cy),
-            Offset(targetX, targetY),
-            strokeWidth = 1.dp.toPx()
-        )
+        // Fixed target anchor: it does not reverse when the tracked subject reaches it.
+        val targetX = originX + targetCenterX.toFloat().coerceIn(0.18f, 0.82f) * frameWidth
+        val targetY = originY + 0.38f * frameHeight
+        val targetLeft = (targetX - boxW * 0.46f).coerceIn(originX + 4.dp.toPx(), (originX + frameWidth - boxW * 0.92f - 4.dp.toPx()).coerceAtLeast(originX + 4.dp.toPx()))
+        val targetTop = (targetY - boxH * 0.46f).coerceIn(originY + 4.dp.toPx(), (originY + frameHeight - boxH * 0.92f - 4.dp.toPx()).coerceAtLeast(originY + 4.dp.toPx()))
+        drawLine(guideColor.copy(alpha = 0.58f), Offset(cx, cy), Offset(targetX, targetY), strokeWidth = 1.dp.toPx())
         drawRoundRect(
             color = guideColor.copy(alpha = 0.78f),
             topLeft = Offset(targetLeft, targetTop),
