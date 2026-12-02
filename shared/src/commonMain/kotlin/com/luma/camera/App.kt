@@ -722,7 +722,7 @@ private fun AiCompositionOverlay(
         }
         // Fixed target anchor: it does not reverse when the tracked subject reaches it.
         val targetX = originX + targetCenterX.toFloat().coerceIn(0.18f, 0.82f) * frameWidth
-        val targetY = originY + 0.38f * frameHeight
+        val targetY = originY + centerY.toFloat().coerceIn(0.22f, 0.78f) * frameHeight
         val targetLeft = (targetX - boxW * 0.46f).coerceIn(originX + 4.dp.toPx(), (originX + frameWidth - boxW * 0.92f - 4.dp.toPx()).coerceAtLeast(originX + 4.dp.toPx()))
         val targetTop = (targetY - boxH * 0.46f).coerceIn(originY + 4.dp.toPx(), (originY + frameHeight - boxH * 0.92f - 4.dp.toPx()).coerceAtLeast(originY + 4.dp.toPx()))
         drawLine(guideColor.copy(alpha = 0.58f), Offset(cx, cy), Offset(targetX, targetY), strokeWidth = 1.dp.toPx())
