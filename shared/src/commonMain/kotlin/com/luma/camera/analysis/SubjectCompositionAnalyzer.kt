@@ -24,7 +24,11 @@ data class SubjectCompositionResult(
  * This is geometric guidance, not an aesthetic-quality prediction.
  */
 object SubjectCompositionAnalyzer {
-    fun analyze(subjects: List<DetectedSubjectInput>): SubjectCompositionResult? {
+    fun analyze(
+        subjects: List<DetectedSubjectInput>,
+        previousCenterX: Double? = null,
+        previousCenterY: Double? = null
+    ): SubjectCompositionResult? {
         val valid = subjects.mapNotNull { subject ->
             val left = subject.left.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@mapNotNull null
             val top = subject.top.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@mapNotNull null
@@ -38,7 +42,16 @@ object SubjectCompositionAnalyzer {
             val area = width * height
             Triple(subject.copy(left = left, top = top, right = right, bottom = bottom, confidence = confidence), area, confidence)
         }
-        val chosen = valid.maxByOrNull { (_, area, confidence) -> area * (0.7 + confidence * 0.3) } ?: return null
+        val chosen = valid.maxByOrNull { (subject, area, confidence) ->
+            val base = area * (0.7 + confidence * 0.3)
+            val px = previousCenterX?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
+            val py = previousCenterY?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
+            if (px == null || py == null) base else {
+                val dx = (subject.left + subject.right) / 2.0 - px
+                val dy = (subject.top + subject.bottom) / 2.0 - py
+                base / (1.0 + kotlin.math.sqrt(dx * dx + dy * dy) * 3.5)
+            }
+        } ?: return null
         val subject = chosen.first
         val centerX = (subject.left + subject.right) / 2.0
         val centerY = (subject.top + subject.bottom) / 2.0
