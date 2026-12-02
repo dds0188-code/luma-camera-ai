@@ -74,6 +74,8 @@ fun App(
     manualIsoMin: Int = 100,
     manualIsoMax: Int = 800,
     manualShutterNs: Long = 16_666_667L,
+    manualShutterMinNs: Long = 500_000L,
+    manualShutterMaxNs: Long = 30_000_000_000L,
     onManualIsoChange: (Int) -> Unit = {},
     onManualShutterChange: (Long) -> Unit = {},
     onManualExposureToggle: (Boolean) -> Unit = {},
@@ -274,7 +276,7 @@ fun App(
                 }
                 }
                 Box(
-                    modifier = Modifier.fillMaxWidth().weight(2.05f)
+                    modifier = Modifier.fillMaxWidth().weight(3.4f)
                         .clip(RoundedCornerShape(15.dp)).background(PanelRaised)
                 ) {
                     cameraPreview()
@@ -347,7 +349,7 @@ fun App(
                 }
 
                 Column(
-                    modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().weight(0.72f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     if (activeCategory == "AI 가이드") {
@@ -459,8 +461,8 @@ fun App(
                                         onValueChange = { onManualIsoChange(it.toInt().coerceIn(manualIsoMin, manualIsoMax)) },
                                         valueRange = manualIsoMin.toFloat()..manualIsoMax.coerceAtLeast(manualIsoMin + 1).toFloat()
                                     )
-                                    val minShutterNs = 500_000L
-                                    val maxShutterNs = 30_000_000_000L
+                                    val minShutterNs = manualShutterMinNs.coerceAtLeast(1L)
+                                    val maxShutterNs = manualShutterMaxNs.coerceAtLeast(minShutterNs)
                                     val safeShutterNs = manualShutterNs.coerceIn(minShutterNs, maxShutterNs)
                                     val shutterProgress = (
                                         kotlin.math.ln(safeShutterNs.toDouble() / minShutterNs) /
@@ -487,8 +489,8 @@ fun App(
                                         valueRange = 0f..1f
                                     )
                                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                        Text("1/2000초", color = Muted, style = MaterialTheme.typography.labelSmall)
-                                        Text("30초", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                        Text(if (minShutterNs >= 1_000_000_000L) "${"%.1f".format(minShutterNs / 1_000_000_000.0)}초" else "1/${(1_000_000_000.0 / minShutterNs).toInt()}", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                        Text(if (maxShutterNs >= 1_000_000_000L) "${"%.1f".format(maxShutterNs / 1_000_000_000.0)}초" else "1/${(1_000_000_000.0 / maxShutterNs).toInt()}", color = Muted, style = MaterialTheme.typography.labelSmall)
                                     }
                                     Text("ISO와 셔터스피드는 조절하는 즉시 실시간 반영됩니다.", color = Accent, style = MaterialTheme.typography.labelSmall)
                                 }
