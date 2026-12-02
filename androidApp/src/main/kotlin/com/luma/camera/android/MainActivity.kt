@@ -92,6 +92,10 @@ import com.luma.camera.analysis.PhotoQualityAnalyzer
 import com.luma.camera.analysis.PhotoQualityInput
 import com.luma.camera.analysis.SceneAdviceInput
 import com.luma.camera.analysis.SceneAdvisor
+import com.luma.camera.analysis.GuidedShootingDirector
+import com.luma.camera.analysis.GuidedShootingInput
+import com.luma.camera.analysis.GuidedShootingState
+import com.luma.camera.analysis.GuidedStage
 import com.luma.camera.analysis.SceneClassifier
 import com.luma.camera.analysis.SceneLabelInput
 import com.luma.camera.analysis.DetectedSubjectInput
@@ -188,6 +192,7 @@ private fun LumaCameraApplication() {
     var horizonTilt by remember { mutableStateOf(0f) }
     var cameraPitchDegrees by remember { mutableStateOf(0f) }
     var shootingIntent by remember { mutableStateOf(ShootingIntent.PORTRAIT) }
+    var guidedShootingState by remember { mutableStateOf<GuidedShootingState?>(null) }
     var photoQualitySummary by remember { mutableStateOf("") }
     var photoQualityLines by remember { mutableStateOf(emptyList<String>()) }
     var cameraCapabilitySummary by remember { mutableStateOf("카메라 지원 기능 확인 중…") }
@@ -252,6 +257,30 @@ private fun LumaCameraApplication() {
         }
         if (sensor != null) sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
         onDispose { sensorManager.unregisterListener(listener) }
+    }
+
+    val guidedSubjectDetected = if (shootingIntent == ShootingIntent.PORTRAIT) faceArea > 0.001 else detectedSubjectAreaRatio > 0.001
+    val guidedSubjectArea = if (shootingIntent == ShootingIntent.PORTRAIT) faceArea else detectedSubjectAreaRatio
+    val guidedSubjectX = if (shootingIntent == ShootingIntent.PORTRAIT) faceCenterX else aiGuideCenterX
+    val guidedSubjectY = if (shootingIntent == ShootingIntent.PORTRAIT) faceCenterY else aiGuideCenterY
+    LaunchedEffect(shootingIntent, cameraPitchDegrees, zoomRatio, guidedSubjectArea, guidedSubjectX, guidedSubjectY, guidedSubjectDetected) {
+        val guidedInput = GuidedShootingInput(
+            intent = shootingIntent,
+            cameraPitchDegrees = cameraPitchDegrees.toDouble(),
+            currentZoomRatio = zoomRatio,
+            minZoomRatio = minZoomRatio,
+            maxZoomRatio = maxZoomRatio,
+            detectedObjectAreaRatio = guidedSubjectArea,
+            subjectCenterX = guidedSubjectX,
+            subjectCenterY = guidedSubjectY,
+            subjectDetected = guidedSubjectDetected
+        )
+        val previous = guidedShootingState ?: GuidedShootingDirector.start(guidedInput)
+        guidedShootingState = GuidedShootingDirector.advance(previous, guidedInput)
+        if (guidedShootingState?.stage == GuidedStage.COMPOSITION) {
+            aiGuideTargetX = guidedShootingState?.targetCenterX ?: aiGuideTargetX
+            aiGuideTargetLocked = true
+        }
     }
 
     val composition = CompositionAnalyzer.analyze(
@@ -380,6 +409,7 @@ private fun LumaCameraApplication() {
         shootingIntent = shootingIntent,
         onShootingIntentChange = { intent ->
             shootingIntent = intent
+            guidedShootingState = null
             faceArea = 0.0
             aiGuideAreaRatio = 0.0
             aiGuideTargetLocked = false
@@ -398,9 +428,9 @@ private fun LumaCameraApplication() {
         focusPointY = focusPointY,
         focusPointVisible = focusPointVisible,
         updateContent = { AppUpdateController() },
-        adviceSummary = sceneAdvice.summary,
-        adviceLines = sceneAdvice.recommendations,
-        suggestedZoomRatio = sceneAdvice.suggestedZoomRatio,
+        adviceSummary = guidedShootingState?.instruction ?: sceneAdvice.summary,
+        adviceLines = if (guidedShootingState?.stage == GuidedStage.READY) listOf("최종 점검: 초점·노출·수평·배경 가장자리") else sceneAdvice.recommendations.filterNot { it.contains("추천 배율") },
+        suggestedZoomRatio = if (guidedShootingState?.stage == GuidedStage.ZOOM) guidedShootingState?.targetZoomRatio else null,
         onApplySuggestedZoom = { zoomAction?.invoke(it) },
         photoQualitySummary = photoQualitySummary,
         photoQualityLines = photoQualityLines,
