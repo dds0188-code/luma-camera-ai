@@ -586,7 +586,11 @@ private fun LumaCameraApplication() {
                                 aiGuideTargetLocked = false
                             }
                         }
-                        detectedSubjectGuidance = result?.let { (it.label?.let { label -> "$label · " } ?: "") + it.guidance }.orEmpty()
+                        if (result != null) {
+                            detectedSubjectGuidance = (result.label?.let { label -> "$label · " } ?: "") + result.guidance
+                        } else if (aiGuideMissedFrames >= 3) {
+                            detectedSubjectGuidance = ""
+                        }
                     }
                 )
             } else {
