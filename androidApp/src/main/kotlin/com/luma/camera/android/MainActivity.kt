@@ -187,6 +187,7 @@ private fun LumaCameraApplication() {
     var aiGuideCenterX by remember { mutableStateOf(0.5) }
     var aiGuideCenterY by remember { mutableStateOf(0.5) }
     var aiGuideAreaRatio by remember { mutableStateOf(0.0) }
+    var aiGuideSubjectLabel by remember { mutableStateOf<String?>(null) }
     var aiGuideTargetX by remember { mutableStateOf(0.66) }
     var aiGuideTargetLocked by remember { mutableStateOf(false) }
     var focusPointX by remember { mutableStateOf(0.5) }
@@ -538,8 +539,13 @@ private fun LumaCameraApplication() {
                     onFocusPoint = { x, y -> focusPointX = x; focusPointY = y; focusPointVisible = true },
                     onDetectedSubjects = { subjects ->
                         guidedAnalysisFrame += 1L
-                        val result = SubjectCompositionAnalyzer.analyze(subjects, aiGuideCenterX, aiGuideCenterY)
-                        if (result != null) aiGuideAspectRatio = result.aspectRatio
+                        val result = SubjectCompositionAnalyzer.analyze(subjects, aiGuideCenterX, aiGuideCenterY, aiGuideSubjectLabel)
+                        if (result != null) {
+                            aiGuideAspectRatio = result.aspectRatio
+                            if (result.label != null) aiGuideSubjectLabel = result.label
+                        } else {
+                            aiGuideSubjectLabel = null
+                        }
                         detectedSubjectAreaRatio = result?.areaRatio ?: 0.0
                         if (result != null) {
                             // Smooth box motion so one noisy detector frame cannot jerk the guide.
