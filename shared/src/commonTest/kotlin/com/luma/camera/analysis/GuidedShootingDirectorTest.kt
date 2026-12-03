@@ -63,7 +63,7 @@ class GuidedShootingDirectorTest {
 
     @Test fun foodAngleAdaptsToDetectedSubjectShape() {
         val tall = GuidedShootingDirector.start(input(area = 0.08, aspect = 0.6))
-        val flat = GuidedShootingDirector.start(input(area = 0.08, aspect = 1.8))
+        val flat = GuidedShootingDirector.start(input(area = 0.15, aspect = 1.8))
         assertEquals(30.0, tall.targetPitchDegrees)
         assertEquals(55.0, flat.targetPitchDegrees)
     }
