@@ -461,6 +461,7 @@ private fun LumaCameraApplication() {
             detectedSubjectAreaRatio = 0.0
             aiGuideTargetLocked = false
             aiGuideMissedFrames = 0
+            aiGuideSubjectCount = 0
             aiGuideSubjectLabel = null
             aiGuideTargetX = 0.66
             detectedSubjectGuidance = ""
