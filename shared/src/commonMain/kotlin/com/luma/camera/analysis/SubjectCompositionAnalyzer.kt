@@ -1,6 +1,9 @@
 package com.luma.camera.analysis
 
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.sqrt
 
 data class DetectedSubjectInput(
     val left: Double,
@@ -17,68 +20,129 @@ data class SubjectCompositionResult(
     val areaRatio: Double,
     val aspectRatio: Double = 1.0,
     val label: String?,
-    val guidance: String
+    val guidance: String,
+    val edgeClearanceRatio: Double = 0.0,
+    val secondarySubjectCount: Int = 0,
+    val overlapWarning: Boolean = false
 )
 
 /**
- * Converts normalized on-device object boxes into simple, explainable framing advice.
- * This is geometric guidance, not an aesthetic-quality prediction.
+ * Selects and tracks the likely foreground subject from ML Kit object boxes.
+ * Temporal continuity and label consistency are intentionally stronger than raw box size,
+ * preventing a large background object from repeatedly stealing the guide.
+ * Geometry-based advice is explainable framing guidance, not an aesthetic-quality prediction.
  */
 object SubjectCompositionAnalyzer {
+    private data class Candidate(
+        val subject: DetectedSubjectInput,
+        val centerX: Double,
+        val centerY: Double,
+        val area: Double,
+        val width: Double,
+        val height: Double,
+        val confidence: Double
+    )
+
     fun analyze(
         subjects: List<DetectedSubjectInput>,
         previousCenterX: Double? = null,
-        previousCenterY: Double? = null
+        previousCenterY: Double? = null,
+        previousLabel: String? = null
     ): SubjectCompositionResult? {
-        val valid = subjects.mapNotNull { subject ->
-            val left = subject.left.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@mapNotNull null
-            val top = subject.top.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@mapNotNull null
-            val right = subject.right.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@mapNotNull null
-            val bottom = subject.bottom.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@mapNotNull null
+        val valid = subjects.mapNotNull { raw ->
+            val left = raw.left.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@mapNotNull null
+            val top = raw.top.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@mapNotNull null
+            val right = raw.right.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@mapNotNull null
+            val bottom = raw.bottom.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@mapNotNull null
             val width = right - left
             val height = bottom - top
             if (width <= 0.015 || height <= 0.015) return@mapNotNull null
-            val confidence = subject.confidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
+            val confidence = raw.confidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
             if (confidence < 0.20) return@mapNotNull null
-            val area = width * height
-            Triple(subject.copy(left = left, top = top, right = right, bottom = bottom, confidence = confidence), area, confidence)
+            val subject = raw.copy(
+                left = left, top = top, right = right, bottom = bottom,
+                label = raw.label?.trim()?.takeIf { it.isNotEmpty() },
+                confidence = confidence
+            )
+            Candidate(subject, (left + right) / 2.0, (top + bottom) / 2.0,
+                (width * height).coerceIn(0.0, 1.0), width, height, confidence)
         }
-        val chosen = valid.maxByOrNull { (subject, area, confidence) ->
-            val base = area * (0.7 + confidence * 0.3)
-            val px = previousCenterX?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
-            val py = previousCenterY?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
-            if (px == null || py == null) base else {
-                val dx = (subject.left + subject.right) / 2.0 - px
-                val dy = (subject.top + subject.bottom) / 2.0 - py
-                base / (1.0 + kotlin.math.sqrt(dx * dx + dy * dy) * 3.5)
+        if (valid.isEmpty()) return null
+
+        val px = previousCenterX?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
+        val py = previousCenterY?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
+        val priorLabel = previousLabel?.trim()?.takeIf { it.isNotEmpty() }
+
+        val chosen = valid.maxByOrNull { candidate ->
+            // Square-root area avoids allowing one large box to dominate by area alone.
+            val sizeScore = sqrt(candidate.area)
+            val confidenceScore = 0.55 + candidate.confidence * 0.45
+            val centrality = 1.0 - (kotlin.math.hypot(candidate.centerX - 0.5, candidate.centerY - 0.5) / 0.707).coerceIn(0.0, 1.0) * 0.16
+            // Very broad boxes are commonly tables, walls or other background regions.
+            val backgroundPenalty = if (candidate.area > 0.68) 0.52 else if (candidate.area > 0.48) 0.78 else 1.0
+            val distance = if (px == null || py == null) 0.0
+                else kotlin.math.hypot(candidate.centerX - px, candidate.centerY - py)
+            val continuity = if (px == null || py == null) 1.0
+                else 0.28 + 0.72 * exp(-distance * 6.0)
+            val labelAffinity = when {
+                priorLabel == null || candidate.subject.label == null -> 1.0
+                candidate.subject.label.equals(priorLabel, ignoreCase = true) -> 1.32
+                else -> 0.72
             }
+            val score = sizeScore * confidenceScore * centrality * backgroundPenalty * continuity * labelAffinity
+            score
         } ?: return null
-        val subject = chosen.first
-        val centerX = (subject.left + subject.right) / 2.0
-        val centerY = (subject.top + subject.bottom) / 2.0
-        val area = chosen.second.coerceIn(0.0, 1.0)
+
+        val area = chosen.area
+        val edgeClearance = minOf(
+            chosen.centerX - chosen.width / 2.0,
+            1.0 - chosen.centerX - chosen.width / 2.0,
+            chosen.centerY - chosen.height / 2.0,
+            1.0 - chosen.centerY - chosen.height / 2.0
+        ).coerceAtLeast(0.0)
+
+        val secondary = valid.filter { it !== chosen }
+        val overlapWarning = secondary.any { intersectionOverUnion(chosen, it) >= 0.16 }
         val position = when {
-            centerX < 0.18 || centerX > 0.82 -> "피사체가 가장자리에 가까워요 · 프레임 안쪽으로 여백을 확보하세요."
-            centerX in 0.42..0.58 -> "피사체가 중앙에 있어요 · 좌우 삼분할 위치의 구도도 비교해 보세요."
-            else -> "피사체가 삼분할 영역에 가까워요 · 진행 방향이나 시선 쪽 여백을 남겨보세요."
+            edgeClearance < 0.035 -> "피사체가 프레임 가장자리에 너무 가까워요 · 잘림을 막을 여백을 확보하세요."
+            chosen.centerX in 0.42..0.58 -> "피사체가 중앙에 있어요 · 좌우 삼분할 구도와 비교해 보세요."
+            else -> "피사체가 삼분할 영역에 가까워요 · 시선이나 진행 방향 쪽 여백을 남겨보세요."
         }
         val scale = when {
             area < 0.025 -> "피사체가 작게 잡혀요 · 안전한 위치에서 조금 가까이 이동해 보세요."
-            area > 0.55 -> "피사체가 프레임을 많이 차지해요 · 가장자리 잘림을 확인하고 한 걸음 물러나 보세요."
+            area > 0.55 -> "피사체가 프레임을 많이 차지해요 · 가장자리 잘림을 확인하세요."
             else -> "피사체 크기는 무난해요 · 주변 배경과 가장자리 여백을 확인하세요."
         }
         val vertical = when {
-            centerY < 0.18 -> "위쪽 여백이 부족할 수 있어요."
-            centerY > 0.82 -> "아래쪽 여백이 부족할 수 있어요."
+            chosen.centerY < 0.18 -> "위쪽 여백이 부족할 수 있어요."
+            chosen.centerY > 0.82 -> "아래쪽 여백이 부족할 수 있어요."
             else -> null
         }
+        val relationships = buildList {
+            if (overlapWarning) add("주요 피사체와 주변 대상의 영역이 겹쳐요 · 카메라 위치를 조금 옮겨 분리해 보세요.")
+            else if (secondary.isNotEmpty()) add("주변 대상 ${secondary.size}개가 함께 보여요 · 주 피사체와 보조 요소의 간격을 확인하세요.")
+        }
+
         return SubjectCompositionResult(
-            centerX = centerX,
-            centerY = centerY,
+            centerX = chosen.centerX,
+            centerY = chosen.centerY,
             areaRatio = area,
-            aspectRatio = ((subject.right - subject.left) / (subject.bottom - subject.top)).coerceIn(0.2, 5.0),
-            label = subject.label?.takeIf { it.isNotBlank() },
-            guidance = listOfNotNull(position, scale, vertical).joinToString(" ")
+            aspectRatio = (chosen.width / chosen.height).coerceIn(0.2, 5.0),
+            label = chosen.subject.label,
+            guidance = listOfNotNull(position, scale, vertical).plus(relationships).joinToString(" "),
+            edgeClearanceRatio = edgeClearance,
+            secondarySubjectCount = secondary.size,
+            overlapWarning = overlapWarning
         )
+    }
+
+    private fun intersectionOverUnion(a: Candidate, b: Candidate): Double {
+        val left = maxOf(a.subject.left, b.subject.left)
+        val top = maxOf(a.subject.top, b.subject.top)
+        val right = minOf(a.subject.right, b.subject.right)
+        val bottom = minOf(a.subject.bottom, b.subject.bottom)
+        val intersection = (right - left).coerceAtLeast(0.0) * (bottom - top).coerceAtLeast(0.0)
+        val union = a.area + b.area - intersection
+        return if (union <= 0.0) 0.0 else intersection / union
     }
 }
