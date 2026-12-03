@@ -15,6 +15,7 @@ data class SubjectCompositionResult(
     val centerX: Double,
     val centerY: Double,
     val areaRatio: Double,
+    val aspectRatio: Double = 1.0,
     val label: String?,
     val guidance: String
 )
@@ -75,6 +76,7 @@ object SubjectCompositionAnalyzer {
             centerX = centerX,
             centerY = centerY,
             areaRatio = area,
+            aspectRatio = ((subject.right - subject.left) / (subject.bottom - subject.top)).coerceIn(0.2, 5.0),
             label = subject.label?.takeIf { it.isNotBlank() },
             guidance = listOfNotNull(position, scale, vertical).joinToString(" ")
         )

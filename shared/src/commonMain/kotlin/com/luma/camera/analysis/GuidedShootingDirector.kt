@@ -14,7 +14,9 @@ data class GuidedShootingInput(
     val detectedObjectAreaRatio: Double,
     val subjectCenterX: Double,
     val subjectCenterY: Double,
-    val subjectDetected: Boolean
+    val subjectDetected: Boolean,
+    val subjectAspectRatio: Double = 1.0,
+    val horizonTiltDegrees: Double = 0.0
 )
 
 data class GuidedShootingState(
@@ -28,116 +30,143 @@ data class GuidedShootingState(
 )
 
 /**
- * A deterministic, hysteresis-based shooting sequence.
- *
- * It deliberately locks the current step until the target has been held for several
- * analysis frames. This prevents recommendations from bouncing between steps as the
- * preview changes slightly. It uses only on-device geometry and camera capabilities;
- * it does not claim semantic or artistic understanding beyond the available signals.
+ * Deterministic staged guidance. The caller advances this only on fresh detector frames,
+ * so UI recompositions and high-rate sensor updates cannot fake stable-frame confirmation.
  */
 object GuidedShootingDirector {
     private const val REQUIRED_STABLE_FRAMES = 3
 
     fun start(input: GuidedShootingInput): GuidedShootingState {
-        val targetPitch = targetPitch(input.intent)
+        val pitch = recommendedPitch(input)
         return GuidedShootingState(
             stage = GuidedStage.ANGLE,
-            targetPitchDegrees = targetPitch,
-            targetCenterX = preferredThird(input.subjectCenterX),
-            instruction = angleInstruction(input.intent, targetPitch)
+            targetPitchDegrees = pitch,
+            targetCenterX = preferredThird(safeUnit(input.subjectCenterX, 0.5)),
+            targetCenterY = preferredVertical(input.intent),
+            instruction = angleInstruction(input.intent, pitch)
         )
     }
 
-    fun advance(
-        previous: GuidedShootingState,
-        input: GuidedShootingInput
-    ): GuidedShootingState {
+    fun advance(previous: GuidedShootingState, input: GuidedShootingInput): GuidedShootingState {
         val safePitch = input.cameraPitchDegrees.takeIf { it.isFinite() } ?: 0.0
         val safeZoom = input.currentZoomRatio.takeIf { it.isFinite() && it > 0f } ?: 1f
         val minZoom = input.minZoomRatio.takeIf { it.isFinite() && it > 0f } ?: 1f
         val maxZoom = input.maxZoomRatio.takeIf { it.isFinite() && it >= minZoom } ?: minZoom
         val area = input.detectedObjectAreaRatio.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
-        val centerX = input.subjectCenterX.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.5
-        val centerY = input.subjectCenterY.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.5
-        val targetPitch = targetPitch(input.intent)
-        // Lock the zoom target when entering the zoom stage; never chase a moving target
-        // as the user changes zoom while trying to reach the recommendation.
-        val targetZoom = previous.targetZoomRatio ?: recommendedZoom(area, safeZoom, minZoom, maxZoom)
-        // Keep the chosen third fixed throughout composition guidance to prevent left/right flipping.
+        val centerX = safeUnit(input.subjectCenterX, 0.5)
+        val centerY = safeUnit(input.subjectCenterY, 0.5)
+        val targetPitch = previous.targetPitchDegrees
+        val targetZoomExisting = previous.targetZoomRatio
+        val pitchTolerance = when (input.intent) {
+            ShootingIntent.FOOD -> 7.0
+            ShootingIntent.PORTRAIT -> 4.0
+            ShootingIntent.LANDSCAPE, ShootingIntent.ARCHITECTURE -> 3.0
+        }
+        val targetY = if (previous.stage == GuidedStage.COMPOSITION) previous.targetCenterY else preferredVertical(input.intent)
         val targetX = if (previous.stage == GuidedStage.COMPOSITION) previous.targetCenterX else preferredThird(centerX)
-        val pitchTolerance = if (input.intent == ShootingIntent.FOOD) 9.0 else 5.0
 
         if (previous.stage == GuidedStage.READY) {
-            return previous.copy(
-                targetPitchDegrees = targetPitch,
-                targetZoomRatio = targetZoom,
-                targetCenterX = targetX,
-                targetCenterY = 0.50,
-                instruction = "4단계 · 촬영 준비 완료 · 초점과 노출을 확인하고 촬영하세요."
-            )
+            return previous.copy(instruction = "4단계 · 촬영 준비 완료 · 초점, 노출, 수평과 배경 가장자리를 확인하세요.")
         }
 
+        val levelScene = input.intent == ShootingIntent.LANDSCAPE || input.intent == ShootingIntent.ARCHITECTURE
+        val roll = abs(input.horizonTiltDegrees.takeIf { it.isFinite() } ?: 0.0)
         val satisfied = when (previous.stage) {
-            GuidedStage.ANGLE -> abs(safePitch - targetPitch) <= pitchTolerance
-            GuidedStage.ZOOM -> targetZoom == null || abs(safeZoom - targetZoom) <= 0.12f
+            GuidedStage.ANGLE -> abs(safePitch - targetPitch) <= pitchTolerance && (!levelScene || roll <= 2.0)
+            GuidedStage.ZOOM -> targetZoomExisting == null || abs(safeZoom - targetZoomExisting) <= 0.10f
             GuidedStage.COMPOSITION -> input.subjectDetected &&
-                abs(centerX - previous.targetCenterX) <= 0.085 &&
-                abs(centerY - 0.50) <= 0.13
+                abs(centerX - previous.targetCenterX) <= 0.075 &&
+                abs(centerY - previous.targetCenterY) <= 0.11
             GuidedStage.READY -> true
         }
         val stable = if (satisfied) previous.stableFrames + 1 else 0
-        val nextStage = if (stable >= REQUIRED_STABLE_FRAMES) {
-            when (previous.stage) {
-                GuidedStage.ANGLE -> if (targetZoom == null) GuidedStage.COMPOSITION else GuidedStage.ZOOM
-                GuidedStage.ZOOM -> GuidedStage.COMPOSITION
-                GuidedStage.COMPOSITION -> GuidedStage.READY
-                GuidedStage.READY -> GuidedStage.READY
-            }
-        } else previous.stage
-        val nextStable = if (nextStage != previous.stage) 0 else stable
+        val canAdvance = stable >= REQUIRED_STABLE_FRAMES
+        val nextStage = if (!canAdvance) previous.stage else when (previous.stage) {
+            GuidedStage.ANGLE -> GuidedStage.ZOOM
+            GuidedStage.ZOOM -> GuidedStage.COMPOSITION
+            GuidedStage.COMPOSITION -> GuidedStage.READY
+            GuidedStage.READY -> GuidedStage.READY
+        }
 
-        val nextTargetX = if (nextStage == GuidedStage.COMPOSITION) targetX else previous.targetCenterX
-        val instruction = when (nextStage) {
+        // Do not calculate/freeze zoom until the angle step is actually completed.
+        val newlyRecommendedZoom = if (previous.stage == GuidedStage.ANGLE && canAdvance) {
+            recommendedZoom(input.intent, area, safeZoom, minZoom, maxZoom)
+        } else null
+        val targetZoom = targetZoomExisting ?: newlyRecommendedZoom
+        val resolvedStage = if (previous.stage == GuidedStage.ANGLE && canAdvance && targetZoom == null) {
+            GuidedStage.COMPOSITION
+        } else nextStage
+        val resolvedStable = if (resolvedStage != previous.stage) 0 else stable
+        val compositionX = if (resolvedStage == GuidedStage.COMPOSITION && previous.stage != GuidedStage.COMPOSITION) {
+            preferredThird(centerX)
+        } else targetX
+        val compositionY = if (resolvedStage == GuidedStage.COMPOSITION && previous.stage != GuidedStage.COMPOSITION) {
+            preferredVertical(input.intent)
+        } else targetY
+
+        val instruction = when (resolvedStage) {
             GuidedStage.ANGLE -> angleInstruction(input.intent, targetPitch)
-            GuidedStage.ZOOM -> if (targetZoom == null) {
-                "현재 배율을 유지하세요. 불필요한 확대는 하지 않습니다."
-            } else {
-                "2단계 · 각도 확인 완료 · 배율을 ${"%.1f".format(targetZoom)}×에 맞춰보세요."
-            }
+            GuidedStage.ZOOM -> "2단계 · 각도 확인 완료 · 배율을 " + "%.1f".format(targetZoom ?: safeZoom) + "×에 맞춰보세요."
             GuidedStage.COMPOSITION -> if (!input.subjectDetected) {
                 "3단계 · 주요 피사체를 화면에 담아주세요. 감지되면 배치 위치를 안내합니다."
             } else {
-                val side = if (nextTargetX < 0.5) "왼쪽" else "오른쪽"
-                "3단계 · 배율 확인 완료 · 주요 피사체를 ${side} 삼분할 지점으로 옮기고 주변 여백을 남겨보세요."
+                val side = if (compositionX < 0.5) "왼쪽" else "오른쪽"
+                val vertical = if (compositionY < 0.5) "위쪽" else "아래쪽"
+                "3단계 · 배율 확인 완료 · 피사체를 " + side + " 삼분할 지점에 두고 " + vertical + " 여백을 정리하세요."
             }
-            GuidedStage.READY -> "4단계 · 촬영 준비 완료 · 초점, 노출, 배경 가장자리를 확인하고 촬영하세요."
+            GuidedStage.READY -> "4단계 · 촬영 준비 완료 · 초점, 노출, 수평과 배경 가장자리를 확인하세요."
         }
         return GuidedShootingState(
-            stage = nextStage,
-            stableFrames = nextStable,
+            stage = resolvedStage,
+            stableFrames = resolvedStable,
             targetPitchDegrees = targetPitch,
             targetZoomRatio = targetZoom,
-            targetCenterX = nextTargetX,
-            targetCenterY = 0.50,
+            targetCenterX = compositionX,
+            targetCenterY = compositionY,
             instruction = instruction
         )
     }
 
-    private fun targetPitch(intent: ShootingIntent): Double = when (intent) {
-        ShootingIntent.FOOD -> 45.0
-        ShootingIntent.PORTRAIT, ShootingIntent.LANDSCAPE, ShootingIntent.ARCHITECTURE -> 0.0
+    private fun recommendedPitch(input: GuidedShootingInput): Double {
+        val area = input.detectedObjectAreaRatio.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
+        val aspect = input.subjectAspectRatio.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+        return when (input.intent) {
+            ShootingIntent.FOOD -> when {
+                aspect <= 0.78 -> 30.0
+                area >= 0.32 -> 35.0
+                area < 0.001 -> 45.0
+                area < 0.055 -> 55.0
+                else -> 45.0
+            }
+            ShootingIntent.PORTRAIT, ShootingIntent.LANDSCAPE, ShootingIntent.ARCHITECTURE -> 0.0
+        }
+    }
+
+    private fun recommendedZoom(intent: ShootingIntent, area: Double, current: Float, min: Float, max: Float): Float? {
+        if (area < 0.012 || max <= min + 0.01f) return null
+        val desiredArea = when (intent) {
+            ShootingIntent.PORTRAIT -> 0.16
+            ShootingIntent.FOOD -> 0.20
+            ShootingIntent.ARCHITECTURE -> 0.18
+            ShootingIntent.LANDSCAPE -> 0.12
+        }
+        val target = (current * sqrt(desiredArea / area).toFloat()).coerceIn(min, max)
+        return target.takeIf { abs(it - current) >= 0.12f }
     }
 
     private fun preferredThird(centerX: Double): Double = if (centerX < 0.5) 0.38 else 0.62
 
-    private fun recommendedZoom(area: Double, current: Float, min: Float, max: Float): Float? {
-        if (area <= 0.001 || max <= min + 0.01f) return null
-        val target = (current * sqrt(0.18 / area).toFloat()).coerceIn(min, max)
-        return target.takeIf { abs(it - current) >= 0.12f }
+    private fun preferredVertical(intent: ShootingIntent): Double = when (intent) {
+        ShootingIntent.PORTRAIT -> 0.42
+        ShootingIntent.FOOD -> 0.54
+        ShootingIntent.LANDSCAPE, ShootingIntent.ARCHITECTURE -> 0.50
     }
 
+    private fun safeUnit(value: Double, fallback: Double): Double =
+        value.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: fallback
+
     private fun angleInstruction(intent: ShootingIntent, target: Double): String = when (intent) {
-        ShootingIntent.FOOD -> "1단계 · 음식의 높이와 층을 살리는 45° 사선 각도를 맞춰보세요. 위·아래로 천천히 움직여 안내선을 맞추세요."
+        ShootingIntent.FOOD -> "1단계 · 장면 형태에 맞춘 " + target.toInt() + "° 촬영 각도를 맞춰보세요. 높이를 천천히 조절해 안내선을 맞추세요."
         ShootingIntent.PORTRAIT -> "1단계 · 인물 눈높이에 카메라를 맞추고 머리 위 여백을 확보하세요."
         ShootingIntent.LANDSCAPE -> "1단계 · 카메라를 수평에 가깝게 유지하고 전경·중경·원경이 함께 보이는 위치를 찾으세요."
         ShootingIntent.ARCHITECTURE -> "1단계 · 건물 수직선이 기울지 않도록 카메라를 수평에 가깝게 맞추세요."

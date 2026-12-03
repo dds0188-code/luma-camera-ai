@@ -13,17 +13,20 @@ class GuidedShootingDirectorTest {
         area: Double = 0.18,
         x: Double = 0.62,
         y: Double = 0.5,
-        detected: Boolean = true
+        detected: Boolean = true,
+        aspect: Double = 1.0,
+        maxZoom: Float = 8f
     ) = GuidedShootingInput(
         intent = ShootingIntent.FOOD,
         cameraPitchDegrees = pitch,
         currentZoomRatio = zoom,
         minZoomRatio = 1f,
-        maxZoomRatio = 8f,
+        maxZoomRatio = maxZoom,
         detectedObjectAreaRatio = area,
         subjectCenterX = x,
         subjectCenterY = y,
-        subjectDetected = detected
+        subjectDetected = detected,
+        subjectAspectRatio = aspect
     )
 
     @Test fun startsWithAngleAndDoesNotSkipAheadOnOneGoodFrame() {
@@ -43,6 +46,24 @@ class GuidedShootingDirectorTest {
         assertEquals(GuidedStage.COMPOSITION, state.stage)
         repeat(3) { state = GuidedShootingDirector.advance(state, input(zoom = target, x = 0.62, area = 0.045)) }
         assertEquals(GuidedStage.READY, state.stage)
+    }
+
+    @Test fun zoomTargetIsNotFrozenUntilAngleIsCompleted() {
+        var state = GuidedShootingDirector.start(input(area = 0.045))
+        state = GuidedShootingDirector.advance(state, input(area = 0.045, zoom = 1f))
+        assertNull(state.targetZoomRatio)
+        state = GuidedShootingDirector.advance(state, input(area = 0.045, zoom = 1.5f))
+        assertNull(state.targetZoomRatio)
+        state = GuidedShootingDirector.advance(state, input(area = 0.045, zoom = 1.5f))
+        assertEquals(GuidedStage.ZOOM, state.stage)
+        assertNotNull(state.targetZoomRatio)
+    }
+
+    @Test fun foodAngleAdaptsToDetectedSubjectShape() {
+        val tall = GuidedShootingDirector.start(input(area = 0.08, aspect = 0.6))
+        val flat = GuidedShootingDirector.start(input(area = 0.08, aspect = 1.8))
+        assertEquals(30.0, tall.targetPitchDegrees)
+        assertEquals(45.0, flat.targetPitchDegrees)
     }
 
     @Test fun unstableAngleResetsDwellInsteadOfFlippingStages() {
@@ -69,10 +90,10 @@ class GuidedShootingDirectorTest {
     }
 
     @Test fun recommendedZoomIsClampedToDeviceRange() {
-        // Above the no-op threshold, but small enough to force the device max clamp.
-        var state = GuidedShootingDirector.start(input(area = 0.0011))
-        repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.0011)) }
+        // A tight hardware zoom ceiling must clamp a strong recommendation.
+        var state = GuidedShootingDirector.start(input(area = 0.02, maxZoom = 2f))
+        repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.02, maxZoom = 2f)) }
         assertEquals(GuidedStage.ZOOM, state.stage)
-        assertEquals(8f, state.targetZoomRatio ?: Float.NaN)
+        assertEquals(2f, state.targetZoomRatio ?: Float.NaN)
     }
 }

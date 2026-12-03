@@ -181,6 +181,9 @@ private fun LumaCameraApplication() {
     var faceArea by remember { mutableStateOf(0.0) }
     var detectedSubjectGuidance by remember { mutableStateOf("") }
     var detectedSubjectAreaRatio by remember { mutableStateOf(0.0) }
+    var aiGuideAspectRatio by remember { mutableStateOf(1.0) }
+    var guidedAnalysisFrame by remember { mutableStateOf(0L) }
+    var lastProcessedGuidanceFrame by remember { mutableStateOf(0L) }
     var aiGuideCenterX by remember { mutableStateOf(0.5) }
     var aiGuideCenterY by remember { mutableStateOf(0.5) }
     var aiGuideAreaRatio by remember { mutableStateOf(0.0) }
@@ -263,7 +266,9 @@ private fun LumaCameraApplication() {
     val guidedSubjectArea = if (shootingIntent == ShootingIntent.PORTRAIT) faceArea else detectedSubjectAreaRatio
     val guidedSubjectX = if (shootingIntent == ShootingIntent.PORTRAIT) faceCenterX else aiGuideCenterX
     val guidedSubjectY = if (shootingIntent == ShootingIntent.PORTRAIT) faceCenterY else aiGuideCenterY
-    LaunchedEffect(shootingIntent, cameraPitchDegrees, zoomRatio, guidedSubjectArea, guidedSubjectX, guidedSubjectY, guidedSubjectDetected) {
+    LaunchedEffect(guidedAnalysisFrame, shootingIntent) {
+        if (guidedAnalysisFrame <= lastProcessedGuidanceFrame) return@LaunchedEffect
+        lastProcessedGuidanceFrame = guidedAnalysisFrame
         val guidedInput = GuidedShootingInput(
             intent = shootingIntent,
             cameraPitchDegrees = cameraPitchDegrees.toDouble(),
@@ -273,7 +278,9 @@ private fun LumaCameraApplication() {
             detectedObjectAreaRatio = guidedSubjectArea,
             subjectCenterX = guidedSubjectX,
             subjectCenterY = guidedSubjectY,
-            subjectDetected = guidedSubjectDetected
+            subjectDetected = guidedSubjectDetected,
+            subjectAspectRatio = if (shootingIntent == ShootingIntent.PORTRAIT) 0.75 else aiGuideAspectRatio,
+            horizonTiltDegrees = horizonTilt.toDouble()
         )
         val previous = guidedShootingState ?: GuidedShootingDirector.start(guidedInput)
         guidedShootingState = GuidedShootingDirector.advance(previous, guidedInput)
@@ -416,6 +423,8 @@ private fun LumaCameraApplication() {
             aiGuideTargetX = 0.66
             detectedSubjectGuidance = ""
             detectedSubjectAreaRatio = 0.0
+            aiGuideAspectRatio = 1.0
+            guidedAnalysisFrame += 1L
             faceGuidance = if (intent == ShootingIntent.PORTRAIT) "인물 모드 · 얼굴 구도 분석" else "${intent.label} 피사체 위치 분석 중"
         },
         captureAspectRatio = captureAspectRatio,
@@ -520,14 +529,17 @@ private fun LumaCameraApplication() {
                         }
                     },
                     onFaceDetected = { x, y, area ->
+                        guidedAnalysisFrame += 1L
                         faceCenterX = x; faceCenterY = y; faceArea = area
                         aiGuideCenterX = x; aiGuideCenterY = y; aiGuideAreaRatio = area
                         faceGuidance = "얼굴 피사체 감지 · 구도 분석 중"
                     },
-                    onFaceLost = { faceArea = 0.0; aiGuideAreaRatio = 0.0; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
+                    onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
                     onFocusPoint = { x, y -> focusPointX = x; focusPointY = y; focusPointVisible = true },
                     onDetectedSubjects = { subjects ->
+                        guidedAnalysisFrame += 1L
                         val result = SubjectCompositionAnalyzer.analyze(subjects, aiGuideCenterX, aiGuideCenterY)
+                        if (result != null) aiGuideAspectRatio = result.aspectRatio
                         detectedSubjectAreaRatio = result?.areaRatio ?: 0.0
                         if (result != null) {
                             // Smooth box motion so one noisy detector frame cannot jerk the guide.
