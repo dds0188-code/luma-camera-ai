@@ -189,6 +189,7 @@ private fun LumaCameraApplication() {
     var aiGuideAreaRatio by remember { mutableStateOf(0.0) }
     var aiGuideSubjectLabel by remember { mutableStateOf<String?>(null) }
     var aiGuideMissedFrames by remember { mutableStateOf(0) }
+    var aiGuideSubjectCount by remember { mutableStateOf(0) }
     var aiGuideTargetX by remember { mutableStateOf(0.66) }
     var aiGuideTargetLocked by remember { mutableStateOf(false) }
     var focusPointX by remember { mutableStateOf(0.5) }
@@ -282,7 +283,8 @@ private fun LumaCameraApplication() {
             subjectCenterY = guidedSubjectY,
             subjectDetected = guidedSubjectDetected,
             subjectAspectRatio = if (shootingIntent == ShootingIntent.PORTRAIT) 0.75 else aiGuideAspectRatio,
-            horizonTiltDegrees = horizonTilt.toDouble()
+            horizonTiltDegrees = horizonTilt.toDouble(),
+            visibleSubjectCount = aiGuideSubjectCount
         )
         val previous = guidedShootingState ?: GuidedShootingDirector.start(guidedInput)
         guidedShootingState = GuidedShootingDirector.advance(previous, guidedInput)
@@ -423,6 +425,7 @@ private fun LumaCameraApplication() {
             aiGuideAreaRatio = 0.0
             aiGuideTargetLocked = false
             aiGuideMissedFrames = 0
+            aiGuideSubjectCount = 0
             aiGuideSubjectLabel = null
             aiGuideTargetX = 0.66
             detectedSubjectGuidance = ""
@@ -558,6 +561,7 @@ private fun LumaCameraApplication() {
                         val result = SubjectCompositionAnalyzer.analyze(subjects, aiGuideCenterX, aiGuideCenterY, aiGuideSubjectLabel)
                         if (result != null) {
                             aiGuideMissedFrames = 0
+                            aiGuideSubjectCount = result.secondarySubjectCount + 1
                             aiGuideAspectRatio = result.aspectRatio
                             if (result.label != null) aiGuideSubjectLabel = result.label
                             detectedSubjectAreaRatio = result.areaRatio
@@ -576,6 +580,7 @@ private fun LumaCameraApplication() {
                             aiGuideMissedFrames += 1
                             if (aiGuideMissedFrames >= 3) {
                                 aiGuideAreaRatio = 0.0
+                                aiGuideSubjectCount = 0
                                 aiGuideSubjectLabel = null
                                 aiGuideTargetLocked = false
                             }
