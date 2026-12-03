@@ -42,4 +42,11 @@ class SubjectCompositionAnalyzerTest {
             DetectedSubjectInput(Double.NaN, 0.1, 0.9, 0.9, "NaN", 0.9)
         )))
     }
+    
+    @Test fun tracksContinuouslyWhenLargeCompetingObjectAppears() {
+        val focused = DetectedSubjectInput(0.30, 0.30, 0.52, 0.62, "Cup", 0.85)
+        val background = DetectedSubjectInput(0.0, 0.05, 0.98, 0.95, "Table", 0.99)
+        val result = SubjectCompositionAnalyzer.analyze(listOf(background, focused), 0.40, 0.46, "Cup")
+        assertEquals("Cup", result?.label)
+    }
 }
