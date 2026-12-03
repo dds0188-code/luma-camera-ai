@@ -54,4 +54,21 @@ class SceneClassifierTest {
     fun ignoresUnsupportedGenericLabels() {
         assertNull(SceneClassifier.classify(listOf(SceneLabelInput("Object", 0.99))))
     }
+
+    @Test
+    fun recognizesCafeStillLifeWithoutRequiringFaceDetection() {
+        val result = SceneClassifier.classify(listOf(
+            SceneLabelInput("cafe", 0.82),
+            SceneLabelInput("coffee cup", 0.79),
+            SceneLabelInput("latte", 0.75)
+        ))
+        assertEquals(ShootingIntent.FOOD, result?.intent)
+        assertTrue((result?.matchedLabels?.size ?: 0) >= 2)
+    }
+
+    @Test
+    fun recognizesKoreanCafeSceneLabelVariantsFromEnglishModelLabels() {
+        assertEquals(ShootingIntent.FOOD, SceneClassifier.classify(listOf(SceneLabelInput("espresso", 0.88)))?.intent)
+        assertEquals(ShootingIntent.FOOD, SceneClassifier.classify(listOf(SceneLabelInput("tableware", 0.86)))?.intent)
+    }
 }
