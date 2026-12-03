@@ -188,6 +188,7 @@ private fun LumaCameraApplication() {
     var aiGuideCenterY by remember { mutableStateOf(0.5) }
     var aiGuideAreaRatio by remember { mutableStateOf(0.0) }
     var aiGuideSubjectLabel by remember { mutableStateOf<String?>(null) }
+    var aiGuideMissedFrames by remember { mutableStateOf(0) }
     var aiGuideTargetX by remember { mutableStateOf(0.66) }
     var aiGuideTargetLocked by remember { mutableStateOf(false) }
     var focusPointX by remember { mutableStateOf(0.5) }
@@ -541,13 +542,10 @@ private fun LumaCameraApplication() {
                         guidedAnalysisFrame += 1L
                         val result = SubjectCompositionAnalyzer.analyze(subjects, aiGuideCenterX, aiGuideCenterY, aiGuideSubjectLabel)
                         if (result != null) {
+                            aiGuideMissedFrames = 0
                             aiGuideAspectRatio = result.aspectRatio
                             if (result.label != null) aiGuideSubjectLabel = result.label
-                        } else {
-                            aiGuideSubjectLabel = null
-                        }
-                        detectedSubjectAreaRatio = result?.areaRatio ?: 0.0
-                        if (result != null) {
+                            detectedSubjectAreaRatio = result.areaRatio
                             // Smooth box motion so one noisy detector frame cannot jerk the guide.
                             aiGuideCenterX = aiGuideCenterX * 0.62 + result.centerX * 0.38
                             aiGuideCenterY = aiGuideCenterY * 0.62 + result.centerY * 0.38
@@ -556,7 +554,17 @@ private fun LumaCameraApplication() {
                                 aiGuideTargetX = if (result.centerX < 0.5) 0.66 else 0.34
                                 aiGuideTargetLocked = true
                             }
-                        } else aiGuideAreaRatio = 0.0
+                        } else {
+                            // Keep the last overlay briefly to avoid visual flicker, but do not
+                            // count a missed detector frame as a valid composition frame.
+                            detectedSubjectAreaRatio = 0.0
+                            aiGuideMissedFrames += 1
+                            if (aiGuideMissedFrames >= 3) {
+                                aiGuideAreaRatio = 0.0
+                                aiGuideSubjectLabel = null
+                                aiGuideTargetLocked = false
+                            }
+                        }
                         detectedSubjectGuidance = result?.let { (it.label?.let { label -> "$label · " } ?: "") + it.guidance }.orEmpty()
                     }
                 )
