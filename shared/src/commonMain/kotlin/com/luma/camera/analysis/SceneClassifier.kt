@@ -35,7 +35,9 @@ object SceneClassifier {
         ShootingIntent.FOOD to setOf(
             "food", "dish", "meal", "cuisine", "fruit", "vegetable", "dessert",
             "pizza", "bread", "drink", "beverage", "plate", "restaurant",
-            "cooking", "baking", "sushi", "coffee", "cake", "pastry"
+            "cooking", "baking", "sushi", "coffee", "cake", "pastry", "cafe", "café",
+            "espresso", "latte", "cup", "mug", "tea", "tableware", "dining table",
+            "food photography", "menu", "soup", "noodle", "ramen", "sandwich"
         )
     )
 
