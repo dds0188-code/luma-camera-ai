@@ -16,7 +16,8 @@ data class GuidedShootingInput(
     val subjectCenterY: Double,
     val subjectDetected: Boolean,
     val subjectAspectRatio: Double = 1.0,
-    val horizonTiltDegrees: Double = 0.0
+    val horizonTiltDegrees: Double = 0.0,
+    val visibleSubjectCount: Int = 1
 )
 
 data class GuidedShootingState(
@@ -26,7 +27,8 @@ data class GuidedShootingState(
     val targetZoomRatio: Float? = null,
     val targetCenterX: Double = 0.62,
     val targetCenterY: Double = 0.50,
-    val instruction: String = "촬영 장면을 분석하고 있습니다."
+    val instruction: String = "촬영 장면을 분석하고 있습니다.",
+    val targetDerivedFromSubject: Boolean = false
 )
 
 /**
@@ -38,12 +40,14 @@ object GuidedShootingDirector {
 
     fun start(input: GuidedShootingInput): GuidedShootingState {
         val pitch = recommendedPitch(input)
+        val subjectBased = input.intent != ShootingIntent.FOOD || input.subjectDetected
         return GuidedShootingState(
             stage = GuidedStage.ANGLE,
             targetPitchDegrees = pitch,
             targetCenterX = preferredThird(safeUnit(input.subjectCenterX, 0.5)),
             targetCenterY = preferredVertical(input.intent),
-            instruction = angleInstruction(input.intent, pitch)
+            instruction = angleInstruction(input.intent, pitch, input.subjectDetected),
+            targetDerivedFromSubject = subjectBased
         )
     }
 
@@ -55,7 +59,14 @@ object GuidedShootingDirector {
         val area = input.detectedObjectAreaRatio.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
         val centerX = safeUnit(input.subjectCenterX, 0.5)
         val centerY = safeUnit(input.subjectCenterY, 0.5)
-        val targetPitch = previous.targetPitchDegrees
+        val targetPitch = if (
+            previous.stage == GuidedStage.ANGLE &&
+            input.intent == ShootingIntent.FOOD &&
+            !previous.targetDerivedFromSubject &&
+            input.subjectDetected
+        ) recommendedPitch(input) else previous.targetPitchDegrees
+        val targetDerivedFromSubject = previous.targetDerivedFromSubject ||
+            (input.intent == ShootingIntent.FOOD && input.subjectDetected)
         val targetZoomExisting = previous.targetZoomRatio
         val pitchTolerance = when (input.intent) {
             ShootingIntent.FOOD -> 7.0
@@ -72,7 +83,9 @@ object GuidedShootingDirector {
         val levelScene = input.intent == ShootingIntent.LANDSCAPE || input.intent == ShootingIntent.ARCHITECTURE
         val roll = abs(input.horizonTiltDegrees.takeIf { it.isFinite() } ?: 0.0)
         val satisfied = when (previous.stage) {
-            GuidedStage.ANGLE -> abs(safePitch - targetPitch) <= pitchTolerance && (!levelScene || roll <= 2.0)
+            GuidedStage.ANGLE -> abs(safePitch - targetPitch) <= pitchTolerance &&
+                (!levelScene || roll <= 2.0) &&
+                (input.intent != ShootingIntent.FOOD || input.subjectDetected)
             GuidedStage.ZOOM -> targetZoomExisting == null || abs(safeZoom - targetZoomExisting) <= 0.10f
             GuidedStage.COMPOSITION -> input.subjectDetected &&
                 abs(centerX - previous.targetCenterX) <= 0.075 &&
@@ -123,7 +136,8 @@ object GuidedShootingDirector {
             targetZoomRatio = targetZoom,
             targetCenterX = compositionX,
             targetCenterY = compositionY,
-            instruction = instruction
+            instruction = instruction,
+            targetDerivedFromSubject = targetDerivedFromSubject
         )
     }
 
@@ -132,10 +146,12 @@ object GuidedShootingDirector {
         val aspect = input.subjectAspectRatio.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
         return when (input.intent) {
             ShootingIntent.FOOD -> when {
+                input.visibleSubjectCount >= 3 -> 55.0
                 aspect <= 0.78 -> 30.0
                 area >= 0.32 -> 35.0
                 area < 0.001 -> 45.0
                 area < 0.055 -> 55.0
+                aspect >= 1.35 && area >= 0.10 -> 55.0
                 else -> 45.0
             }
             ShootingIntent.PORTRAIT, ShootingIntent.LANDSCAPE, ShootingIntent.ARCHITECTURE -> 0.0
@@ -165,8 +181,12 @@ object GuidedShootingDirector {
     private fun safeUnit(value: Double, fallback: Double): Double =
         value.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: fallback
 
-    private fun angleInstruction(intent: ShootingIntent, target: Double): String = when (intent) {
-        ShootingIntent.FOOD -> "1단계 · 장면 형태에 맞춘 " + target.toInt() + "° 촬영 각도를 맞춰보세요. 높이를 천천히 조절해 안내선을 맞추세요."
+    private fun angleInstruction(intent: ShootingIntent, target: Double, subjectDetected: Boolean = true): String = when (intent) {
+        ShootingIntent.FOOD -> if (!subjectDetected) {
+            "1단계 · 음식 피사체를 화면에 담아주세요. 형태와 배치를 분석한 뒤 적합한 촬영 높이와 각도를 안내합니다."
+        } else {
+            "1단계 · 장면 형태에 맞춘 " + target.toInt() + "° 촬영 각도를 맞춰보세요. 높이를 천천히 조절해 안내선을 맞추세요."
+        }
         ShootingIntent.PORTRAIT -> "1단계 · 인물 눈높이에 카메라를 맞추고 머리 위 여백을 확보하세요."
         ShootingIntent.LANDSCAPE -> "1단계 · 카메라를 수평에 가깝게 유지하고 전경·중경·원경이 함께 보이는 위치를 찾으세요."
         ShootingIntent.ARCHITECTURE -> "1단계 · 건물 수직선이 기울지 않도록 카메라를 수평에 가깝게 맞추세요."
