@@ -49,4 +49,39 @@ class SubjectCompositionAnalyzerTest {
         val result = SubjectCompositionAnalyzer.analyze(listOf(background, focused), 0.40, 0.46, "Cup")
         assertEquals("Cup", result?.label)
     }
+
+    @Test fun tracksPreviousSubjectInsteadOfSwitchingToLargerBackgroundBox() {
+        val cup = DetectedSubjectInput(0.28, 0.35, 0.48, 0.62, "Cup", 0.82)
+        val table = DetectedSubjectInput(0.02, 0.10, 0.98, 0.92, "Table", 0.98)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(table, cup), previousCenterX = 0.39, previousCenterY = 0.49, previousLabel = "Cup"
+        )
+        assertEquals("Cup", result?.label)
+        assertTrue((result?.centerX ?: 1.0) < 0.5)
+    }
+
+    @Test fun rejectsHugeBackgroundBoxWhenChoosingInitialSubject() {
+        val cup = DetectedSubjectInput(0.34, 0.32, 0.62, 0.70, "Cup", 0.94)
+        val wall = DetectedSubjectInput(0.0, 0.0, 1.0, 1.0, "Wall", 0.99)
+        val result = SubjectCompositionAnalyzer.analyze(listOf(wall, cup))
+        assertEquals("Cup", result?.label)
+    }
+
+    @Test fun reportsNearbyAndOverlappingSecondarySubjects() {
+        val main = DetectedSubjectInput(0.25, 0.25, 0.65, 0.72, "Cup", 0.9)
+        val spoon = DetectedSubjectInput(0.52, 0.48, 0.78, 0.68, "Spoon", 0.8)
+        val result = SubjectCompositionAnalyzer.analyze(listOf(main, spoon), 0.45, 0.48, "Cup")
+        assertEquals(1, result?.secondarySubjectCount)
+        assertTrue(result?.overlapWarning == true)
+        assertTrue(result?.guidance?.contains("겹쳐요") == true)
+    }
+
+    @Test fun rejectsTinyLowConfidenceAndInvalidBoxes() {
+        val result = SubjectCompositionAnalyzer.analyze(listOf(
+            DetectedSubjectInput(0.2, 0.2, 0.21, 0.21, "noise", 0.99),
+            DetectedSubjectInput(Double.NaN, 0.1, 0.8, 0.9, "invalid", 0.99),
+            DetectedSubjectInput(0.1, 0.1, 0.8, 0.8, "weak", 0.1)
+        ))
+        assertNull(result)
+    }
 }
