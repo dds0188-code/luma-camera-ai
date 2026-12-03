@@ -38,23 +38,23 @@ class GuidedShootingDirectorTest {
     }
 
     @Test fun advancesInOrderOnlyAfterThreeStableFrames() {
-        var state = GuidedShootingDirector.start(input(area = 0.045))
-        repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.045)) }
+        var state = GuidedShootingDirector.start(input(area = 0.045, pitch = 55.0))
+        repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.045, pitch = 55.0)) }
         assertEquals(GuidedStage.ZOOM, state.stage)
         val target = assertNotNull(state.targetZoomRatio)
-        repeat(3) { state = GuidedShootingDirector.advance(state, input(zoom = target, area = 0.045)) }
+        repeat(3) { state = GuidedShootingDirector.advance(state, input(zoom = target, area = 0.045, pitch = 55.0)) }
         assertEquals(GuidedStage.COMPOSITION, state.stage)
         repeat(3) { state = GuidedShootingDirector.advance(state, input(zoom = target, x = 0.62, area = 0.045)) }
         assertEquals(GuidedStage.READY, state.stage)
     }
 
     @Test fun zoomTargetIsNotFrozenUntilAngleIsCompleted() {
-        var state = GuidedShootingDirector.start(input(area = 0.045))
-        state = GuidedShootingDirector.advance(state, input(area = 0.045, zoom = 1f))
+        var state = GuidedShootingDirector.start(input(area = 0.045, pitch = 55.0))
+        state = GuidedShootingDirector.advance(state, input(area = 0.045, zoom = 1f, pitch = 55.0))
         assertNull(state.targetZoomRatio)
-        state = GuidedShootingDirector.advance(state, input(area = 0.045, zoom = 1.5f))
+        state = GuidedShootingDirector.advance(state, input(area = 0.045, zoom = 1.5f, pitch = 55.0))
         assertNull(state.targetZoomRatio)
-        state = GuidedShootingDirector.advance(state, input(area = 0.045, zoom = 1.5f))
+        state = GuidedShootingDirector.advance(state, input(area = 0.045, zoom = 1.5f, pitch = 55.0))
         assertEquals(GuidedStage.ZOOM, state.stage)
         assertNotNull(state.targetZoomRatio)
     }
@@ -91,8 +91,8 @@ class GuidedShootingDirectorTest {
 
     @Test fun recommendedZoomIsClampedToDeviceRange() {
         // A tight hardware zoom ceiling must clamp a strong recommendation.
-        var state = GuidedShootingDirector.start(input(area = 0.02, maxZoom = 2f))
-        repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.02, maxZoom = 2f)) }
+        var state = GuidedShootingDirector.start(input(area = 0.02, maxZoom = 2f, pitch = 55.0))
+        repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.02, maxZoom = 2f, pitch = 55.0)) }
         assertEquals(GuidedStage.ZOOM, state.stage)
         assertEquals(2f, state.targetZoomRatio ?: Float.NaN)
     }
