@@ -15,7 +15,8 @@ class GuidedShootingDirectorTest {
         y: Double = 0.5,
         detected: Boolean = true,
         aspect: Double = 1.0,
-        maxZoom: Float = 8f
+        maxZoom: Float = 8f,
+        subjectCount: Int = 1
     ) = GuidedShootingInput(
         intent = ShootingIntent.FOOD,
         cameraPitchDegrees = pitch,
@@ -26,7 +27,8 @@ class GuidedShootingDirectorTest {
         subjectCenterX = x,
         subjectCenterY = y,
         subjectDetected = detected,
-        subjectAspectRatio = aspect
+        subjectAspectRatio = aspect,
+        visibleSubjectCount = subjectCount
     )
 
     @Test fun startsWithAngleAndDoesNotSkipAheadOnOneGoodFrame() {
@@ -63,7 +65,7 @@ class GuidedShootingDirectorTest {
         val tall = GuidedShootingDirector.start(input(area = 0.08, aspect = 0.6))
         val flat = GuidedShootingDirector.start(input(area = 0.08, aspect = 1.8))
         assertEquals(30.0, tall.targetPitchDegrees)
-        assertEquals(45.0, flat.targetPitchDegrees)
+        assertEquals(55.0, flat.targetPitchDegrees)
     }
 
     @Test fun unstableAngleResetsDwellInsteadOfFlippingStages() {
@@ -95,5 +97,36 @@ class GuidedShootingDirectorTest {
         repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.02, maxZoom = 2f, pitch = 55.0)) }
         assertEquals(GuidedStage.ZOOM, state.stage)
         assertEquals(2f, state.targetZoomRatio ?: Float.NaN)
+    }
+
+    @Test fun foodAngleWaitsForSubjectBeforeLockingRecommendation() {
+        var state = GuidedShootingDirector.start(input(detected = false, pitch = 45.0))
+        repeat(4) {
+            state = GuidedShootingDirector.advance(state, input(detected = false, pitch = 45.0))
+        }
+        assertEquals(GuidedStage.ANGLE, state.stage)
+        assertTrue(!state.targetDerivedFromSubject)
+        assertTrue(state.instruction.contains("음식 피사체"))
+
+        state = GuidedShootingDirector.advance(
+            state, input(detected = true, pitch = 45.0, area = 0.08, aspect = 0.6)
+        )
+        assertEquals(30.0, state.targetPitchDegrees)
+        assertTrue(state.targetDerivedFromSubject)
+        assertEquals(GuidedStage.ANGLE, state.stage)
+    }
+
+    @Test fun threeOrMoreFoodSubjectsPreferOverheadLayoutAngle() {
+        val state = GuidedShootingDirector.start(
+            input(detected = true, pitch = 55.0, area = 0.18, aspect = 1.0, subjectCount = 3)
+        )
+        assertEquals(55.0, state.targetPitchDegrees)
+    }
+
+    @Test fun wideFlatFoodSubjectPrefersHigherViewAngle() {
+        val state = GuidedShootingDirector.start(
+            input(detected = true, pitch = 55.0, area = 0.15, aspect = 1.8)
+        )
+        assertEquals(55.0, state.targetPitchDegrees)
     }
 }
