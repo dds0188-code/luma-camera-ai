@@ -1,8 +1,6 @@
 package com.luma.camera.analysis
 
-import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.ln
 import kotlin.math.sqrt
 
 data class DetectedSubjectInput(
@@ -79,7 +77,7 @@ object SubjectCompositionAnalyzer {
             val confidenceScore = 0.55 + candidate.confidence * 0.45
             val centrality = 1.0 - (kotlin.math.hypot(candidate.centerX - 0.5, candidate.centerY - 0.5) / 0.707).coerceIn(0.0, 1.0) * 0.16
             // Very broad boxes are commonly tables, walls or other background regions.
-            val backgroundPenalty = if (candidate.area > 0.68) 0.52 else if (candidate.area > 0.48) 0.78 else 1.0
+            val backgroundPenalty = if (candidate.area > 0.68) 0.18 else if (candidate.area > 0.48) 0.55 else 1.0
             val distance = if (px == null || py == null) 0.0
                 else kotlin.math.hypot(candidate.centerX - px, candidate.centerY - py)
             val continuity = if (px == null || py == null) 1.0
