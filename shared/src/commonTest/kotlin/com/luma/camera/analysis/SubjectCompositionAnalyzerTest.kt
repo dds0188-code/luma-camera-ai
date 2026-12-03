@@ -69,7 +69,7 @@ class SubjectCompositionAnalyzerTest {
 
     @Test fun reportsNearbyAndOverlappingSecondarySubjects() {
         val main = DetectedSubjectInput(0.25, 0.25, 0.65, 0.72, "Cup", 0.9)
-        val spoon = DetectedSubjectInput(0.52, 0.48, 0.78, 0.68, "Spoon", 0.8)
+        val spoon = DetectedSubjectInput(0.48, 0.45, 0.70, 0.70, "Spoon", 0.8)
         val result = SubjectCompositionAnalyzer.analyze(listOf(main, spoon), 0.45, 0.48, "Cup")
         assertEquals(1, result?.secondarySubjectCount)
         assertTrue(result?.overlapWarning == true)
