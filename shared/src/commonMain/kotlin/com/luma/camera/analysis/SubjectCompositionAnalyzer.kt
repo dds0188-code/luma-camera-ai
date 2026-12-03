@@ -99,7 +99,7 @@ object SubjectCompositionAnalyzer {
             1.0 - chosen.centerY - chosen.height / 2.0
         ).coerceAtLeast(0.0)
 
-        val secondary = valid.filter { it !== chosen }
+        val secondary = valid.filter { it !== chosen && it.area in 0.006..0.55 }
         val overlapWarning = secondary.any { intersectionOverUnion(chosen, it) >= 0.16 }
         val position = when {
             edgeClearance < 0.035 -> "피사체가 프레임 가장자리에 너무 가까워요 · 잘림을 막을 여백을 확보하세요."
