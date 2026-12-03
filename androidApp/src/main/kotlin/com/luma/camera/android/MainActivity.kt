@@ -422,6 +422,8 @@ private fun LumaCameraApplication() {
             faceArea = 0.0
             aiGuideAreaRatio = 0.0
             aiGuideTargetLocked = false
+            aiGuideMissedFrames = 0
+            aiGuideSubjectLabel = null
             aiGuideTargetX = 0.66
             detectedSubjectGuidance = ""
             detectedSubjectAreaRatio = 0.0
@@ -448,7 +450,20 @@ private fun LumaCameraApplication() {
         cameraCapabilitySummary = cameraCapabilitySummary,
         sceneRecognitionSummary = sceneRecognitionSummary,
         recognizedShootingIntent = recognizedShootingIntent,
-        onApplyRecognizedScene = { shootingIntent = it },
+        onApplyRecognizedScene = { intent ->
+            shootingIntent = intent
+            guidedShootingState = null
+            faceArea = 0.0
+            aiGuideAreaRatio = 0.0
+            detectedSubjectAreaRatio = 0.0
+            aiGuideTargetLocked = false
+            aiGuideMissedFrames = 0
+            aiGuideSubjectLabel = null
+            aiGuideTargetX = 0.66
+            detectedSubjectGuidance = ""
+            aiGuideAspectRatio = 1.0
+            guidedAnalysisFrame += 1L
+        },
         torchEnabled = torchEnabled,
         onTorchToggle = { enabled -> torchAction?.invoke(enabled) },
         cameraPreview = {
