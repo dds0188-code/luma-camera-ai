@@ -129,6 +129,11 @@ fun App(
     aiGuideCenterY: Double = 0.5,
     aiGuideAreaRatio: Double = 0.0,
     aiGuideTargetX: Double = 0.66,
+    aiGuideTargetY: Double = 0.54,
+    aiGuideBoxLeft: Double = 0.35,
+    aiGuideBoxTop: Double = 0.35,
+    aiGuideBoxRight: Double = 0.65,
+    aiGuideBoxBottom: Double = 0.65,
     focusPointX: Double = 0.5,
     focusPointY: Double = 0.5,
     focusPointVisible: Boolean = false,
@@ -313,7 +318,11 @@ fun App(
                     }
                     CompositionGrid(Modifier.fillMaxSize(), gridMode)
                     AiCompositionOverlay(
-                        Modifier.fillMaxSize(), aiGuideCenterX, aiGuideCenterY, aiGuideAreaRatio, aiGuideTargetX, captureAspectRatio
+                        Modifier.fillMaxSize(),
+                        aiGuideCenterX, aiGuideCenterY, aiGuideAreaRatio,
+                        aiGuideTargetX, aiGuideTargetY,
+                        aiGuideBoxLeft, aiGuideBoxTop, aiGuideBoxRight, aiGuideBoxBottom,
+                        captureAspectRatio
                     )
                     if (focusPointVisible) {
                         Canvas(Modifier.fillMaxSize()) {
@@ -680,6 +689,11 @@ private fun AiCompositionOverlay(
     centerY: Double,
     areaRatio: Double,
     targetCenterX: Double,
+    targetCenterY: Double,
+    subjectLeft: Double,
+    subjectTop: Double,
+    subjectRight: Double,
+    subjectBottom: Double,
     captureAspectRatio: String
 ) {
     if (areaRatio <= 0.001) return
@@ -692,11 +706,16 @@ private fun AiCompositionOverlay(
         val originY = (size.height - frameHeight) / 2f
         val cx = originX + centerX.toFloat().coerceIn(0.05f, 0.95f) * frameWidth
         val cy = originY + centerY.toFloat().coerceIn(0.05f, 0.95f) * frameHeight
-        val area = areaRatio.toFloat().coerceIn(0.002f, 0.72f)
-        val boxW = (kotlin.math.sqrt(area * 0.72f) * frameWidth).coerceIn(34.dp.toPx(), frameWidth * 0.72f)
-        val boxH = (kotlin.math.sqrt(area / 0.72f) * frameHeight).coerceIn(42.dp.toPx(), frameHeight * 0.72f)
-        val left = (cx - boxW / 2f).coerceIn(originX + 4.dp.toPx(), (originX + frameWidth - boxW - 4.dp.toPx()).coerceAtLeast(originX + 4.dp.toPx()))
-        val top = (cy - boxH / 2f).coerceIn(originY + 4.dp.toPx(), (originY + frameHeight - boxH - 4.dp.toPx()).coerceAtLeast(originY + 4.dp.toPx()))
+        val normalizedLeft = subjectLeft.toFloat().coerceIn(0f, 1f)
+        val normalizedTop = subjectTop.toFloat().coerceIn(0f, 1f)
+        val normalizedRight = subjectRight.toFloat().coerceIn(normalizedLeft + 0.01f, 1f)
+        val normalizedBottom = subjectBottom.toFloat().coerceIn(normalizedTop + 0.01f, 1f)
+        val boxW = ((normalizedRight - normalizedLeft) * frameWidth).coerceIn(18.dp.toPx(), frameWidth * 0.96f)
+        val boxH = ((normalizedBottom - normalizedTop) * frameHeight).coerceIn(18.dp.toPx(), frameHeight * 0.96f)
+        val left = (originX + normalizedLeft * frameWidth)
+            .coerceIn(originX + 2.dp.toPx(), (originX + frameWidth - boxW - 2.dp.toPx()).coerceAtLeast(originX + 2.dp.toPx()))
+        val top = (originY + normalizedTop * frameHeight)
+            .coerceIn(originY + 2.dp.toPx(), (originY + frameHeight - boxH - 2.dp.toPx()).coerceAtLeast(originY + 2.dp.toPx()))
         val stroke = 2.dp.toPx()
         val corner = 14.dp.toPx()
         val guideColor = Color(0xFFB7F36B)
@@ -722,7 +741,7 @@ private fun AiCompositionOverlay(
         }
         // Fixed target anchor: it does not reverse when the tracked subject reaches it.
         val targetX = originX + targetCenterX.toFloat().coerceIn(0.18f, 0.82f) * frameWidth
-        val targetY = originY + centerY.toFloat().coerceIn(0.22f, 0.78f) * frameHeight
+        val targetY = originY + targetCenterY.toFloat().coerceIn(0.18f, 0.82f) * frameHeight
         val targetLeft = (targetX - boxW * 0.46f).coerceIn(originX + 4.dp.toPx(), (originX + frameWidth - boxW * 0.92f - 4.dp.toPx()).coerceAtLeast(originX + 4.dp.toPx()))
         val targetTop = (targetY - boxH * 0.46f).coerceIn(originY + 4.dp.toPx(), (originY + frameHeight - boxH * 0.92f - 4.dp.toPx()).coerceAtLeast(originY + 4.dp.toPx()))
         drawLine(guideColor.copy(alpha = 0.58f), Offset(cx, cy), Offset(targetX, targetY), strokeWidth = 1.dp.toPx())
