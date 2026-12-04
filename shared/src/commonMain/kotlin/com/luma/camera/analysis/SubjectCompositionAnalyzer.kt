@@ -35,6 +35,36 @@ data class SubjectCompositionResult(
  * Geometry-based advice is explainable framing guidance, not an aesthetic-quality prediction.
  */
 object SubjectCompositionAnalyzer {
+    /**
+     * Maps a detector box from the full camera frame into the centered crop shown
+     * by the selected capture aspect ratio (PreviewView uses FILL_CENTER).
+     */
+    fun mapToAspectCrop(
+        subject: DetectedSubjectInput,
+        sourceAspectRatio: Double,
+        targetAspectRatio: Double
+    ): DetectedSubjectInput {
+        if (!sourceAspectRatio.isFinite() || sourceAspectRatio <= 0.0 ||
+            !targetAspectRatio.isFinite() || targetAspectRatio <= 0.0
+        ) return subject
+
+        return if (sourceAspectRatio > targetAspectRatio) {
+            val visibleWidth = (targetAspectRatio / sourceAspectRatio).coerceIn(0.01, 1.0)
+            val cropLeft = (1.0 - visibleWidth) / 2.0
+            subject.copy(
+                left = ((subject.left - cropLeft) / visibleWidth).coerceIn(0.0, 1.0),
+                right = ((subject.right - cropLeft) / visibleWidth).coerceIn(0.0, 1.0)
+            )
+        } else if (sourceAspectRatio < targetAspectRatio) {
+            val visibleHeight = (sourceAspectRatio / targetAspectRatio).coerceIn(0.01, 1.0)
+            val cropTop = (1.0 - visibleHeight) / 2.0
+            subject.copy(
+                top = ((subject.top - cropTop) / visibleHeight).coerceIn(0.0, 1.0),
+                bottom = ((subject.bottom - cropTop) / visibleHeight).coerceIn(0.0, 1.0)
+            )
+        } else subject
+    }
+
     private data class Candidate(
         val subject: DetectedSubjectInput,
         val centerX: Double,
