@@ -570,19 +570,29 @@ private fun LumaCameraApplication() {
                             recognizedShootingIntent = classification.intent
                         }
                     },
-                    onFaceDetected = { x, y, area, left, top, right, bottom ->
+                    onFaceDetected = { _, _, _, left, top, right, bottom, sourceAspectRatio ->
                         guidedAnalysisFrame += 1L
-                        faceCenterX = x; faceCenterY = y; faceArea = area
-                        aiGuideCenterX = x; aiGuideCenterY = y; aiGuideAreaRatio = area
-                        aiGuideBoxLeft = left; aiGuideBoxTop = top
-                        aiGuideBoxRight = right; aiGuideBoxBottom = bottom
+                        val mapped = SubjectCompositionAnalyzer.mapToAspectCrop(
+                            DetectedSubjectInput(left, top, right, bottom, "Face", 0.99),
+                            sourceAspectRatio, captureAspectRatioValue(captureAspectRatio)
+                        )
+                        val mappedX = (mapped.left + mapped.right) / 2.0
+                        val mappedY = (mapped.top + mapped.bottom) / 2.0
+                        val mappedArea = ((mapped.right - mapped.left) * (mapped.bottom - mapped.top)).coerceIn(0.0, 1.0)
+                        faceCenterX = mappedX; faceCenterY = mappedY; faceArea = mappedArea
+                        aiGuideCenterX = mappedX; aiGuideCenterY = mappedY; aiGuideAreaRatio = mappedArea
+                        aiGuideBoxLeft = mapped.left; aiGuideBoxTop = mapped.top
+                        aiGuideBoxRight = mapped.right; aiGuideBoxBottom = mapped.bottom
                         faceGuidance = "얼굴 피사체 감지 · 구도 분석 중"
                     },
                     onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
                     onFocusPoint = { x, y -> focusPointX = x; focusPointY = y; focusPointVisible = true },
-                    onDetectedSubjects = { subjects ->
+                    onDetectedSubjects = { subjects, sourceAspectRatio ->
                         guidedAnalysisFrame += 1L
-                        val result = SubjectCompositionAnalyzer.analyze(subjects, aiGuideCenterX, aiGuideCenterY, aiGuideSubjectLabel)
+                        val croppedSubjects = subjects.map {
+                            SubjectCompositionAnalyzer.mapToAspectCrop(it, sourceAspectRatio, captureAspectRatioValue(captureAspectRatio))
+                        }
+                        val result = SubjectCompositionAnalyzer.analyze(croppedSubjects, aiGuideCenterX, aiGuideCenterY, aiGuideSubjectLabel)
                         if (result != null) {
                             val hadTrackedSubject = aiGuideAreaRatio > 0.001
                             aiGuideMissedFrames = 0
@@ -672,9 +682,9 @@ private fun CameraPreview(
     onPhotoQualityLines: (List<String>) -> Unit,
     onCameraCapabilitySummary: (String) -> Unit,
     onSceneLabels: (List<SceneLabelInput>) -> Unit,
-    onFaceDetected: (Double, Double, Double, Double, Double, Double, Double) -> Unit,
+    onFaceDetected: (Double, Double, Double, Double, Double, Double, Double, Double) -> Unit,
     onFaceLost: () -> Unit,
-    onDetectedSubjects: (List<DetectedSubjectInput>) -> Unit,
+    onDetectedSubjects: (List<DetectedSubjectInput>, Double) -> Unit,
     onFocusPoint: (Double, Double) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
@@ -835,7 +845,7 @@ private fun CameraPreview(
                                             val bottom = (bounds.bottom / height).coerceIn(0.0, 1.0)
                                             val centerY = (top + bottom) / 2.0
                                             val area = ((right - left) * (bottom - top)).coerceIn(0.0, 1.0)
-                                            onFaceDetected(centerX, centerY, area, left, top, right, bottom)
+                                            onFaceDetected(centerX, centerY, area, left, top, right, bottom, frameWidth / frameHeight)
                                         }
                                     } else if (portraitMode) {
                                         Log.w(TAG, "On-device face detection failed", faceTask.exception)
@@ -870,7 +880,7 @@ private fun CameraPreview(
                                                     confidence = bestLabel?.confidence?.toDouble() ?: 0.65
                                                 )
                                             }
-                                            onDetectedSubjects(subjects)
+                                            onDetectedSubjects(subjects, frameWidth / frameHeight)
                                         } else {
                                             Log.w(TAG, "On-device object detection failed", objectTask.exception)
                                         }
@@ -1401,4 +1411,12 @@ private fun WhiteBalancePreset.toCamera2Mode(): Int = when (this) {
     WhiteBalancePreset.CLOUDY_DAYLIGHT -> CameraCharacteristics.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT
     WhiteBalancePreset.TWILIGHT -> CameraCharacteristics.CONTROL_AWB_MODE_TWILIGHT
     WhiteBalancePreset.SHADE -> CameraCharacteristics.CONTROL_AWB_MODE_SHADE
+}
+
+
+private fun captureAspectRatioValue(value: String): Double {
+    val parts = value.split(":").mapNotNull { it.toDoubleOrNull() }
+    return if (parts.size == 2 && parts.all { it.isFinite() && it > 0.0 }) {
+        parts[0] / parts[1]
+    } else 0.75
 }
