@@ -845,7 +845,7 @@ private fun CameraPreview(
                                             val bottom = (bounds.bottom / height).coerceIn(0.0, 1.0)
                                             val centerY = (top + bottom) / 2.0
                                             val area = ((right - left) * (bottom - top)).coerceIn(0.0, 1.0)
-                                            onFaceDetected(centerX, centerY, area, left, top, right, bottom, frameWidth / frameHeight)
+                                            onFaceDetected(centerX, centerY, area, left, top, right, bottom, width / height)
                                         }
                                     } else if (portraitMode) {
                                         Log.w(TAG, "On-device face detection failed", faceTask.exception)
