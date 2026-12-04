@@ -84,4 +84,24 @@ class SubjectCompositionAnalyzerTest {
         ))
         assertNull(result)
     }
+
+    @Test fun returnsExactNormalizedBoundsForOverlayGeometry() {
+        val result = SubjectCompositionAnalyzer.analyze(listOf(
+            DetectedSubjectInput(0.21, 0.18, 0.67, 0.76, "Coffee cup", 0.93)
+        ))
+        assertEquals(0.21, result?.left ?: -1.0, 0.001)
+        assertEquals(0.18, result?.top ?: -1.0, 0.001)
+        assertEquals(0.67, result?.right ?: -1.0, 0.001)
+        assertEquals(0.76, result?.bottom ?: -1.0, 0.001)
+    }
+
+    @Test fun clampsOverlayBoundsToValidFrameCoordinates() {
+        val result = SubjectCompositionAnalyzer.analyze(listOf(
+            DetectedSubjectInput(-0.3, -0.1, 0.65, 1.2, "Object", 0.9)
+        ))
+        assertEquals(0.0, result?.left ?: -1.0, 0.001)
+        assertEquals(0.0, result?.top ?: -1.0, 0.001)
+        assertEquals(0.65, result?.right ?: -1.0, 0.001)
+        assertEquals(1.0, result?.bottom ?: -1.0, 0.001)
+    }
 }
