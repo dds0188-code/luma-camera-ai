@@ -104,4 +104,28 @@ class SubjectCompositionAnalyzerTest {
         assertEquals(0.65, result?.right ?: -1.0, 0.001)
         assertEquals(1.0, result?.bottom ?: -1.0, 0.001)
     }
+
+    @Test fun mapsWideFrameIntoCenteredPortraitCrop() {
+        val mapped = SubjectCompositionAnalyzer.mapToAspectCrop(
+            DetectedSubjectInput(0.25, 0.2, 0.75, 0.8, "Cup", 0.9),
+            sourceAspectRatio = 1.0,
+            targetAspectRatio = 0.5
+        )
+        assertEquals(0.0, mapped.left, 0.001)
+        assertEquals(1.0, mapped.right, 0.001)
+        assertEquals(0.2, mapped.top, 0.001)
+        assertEquals(0.8, mapped.bottom, 0.001)
+    }
+
+    @Test fun mapsTallFrameIntoCenteredWideCrop() {
+        val mapped = SubjectCompositionAnalyzer.mapToAspectCrop(
+            DetectedSubjectInput(0.2, 0.25, 0.8, 0.75, "Plate", 0.9),
+            sourceAspectRatio = 0.5,
+            targetAspectRatio = 1.0
+        )
+        assertEquals(0.2, mapped.left, 0.001)
+        assertEquals(0.8, mapped.right, 0.001)
+        assertEquals(0.0, mapped.top, 0.001)
+        assertEquals(1.0, mapped.bottom, 0.001)
+    }
 }
