@@ -480,6 +480,11 @@ private fun LumaCameraApplication() {
             aiGuideSubjectCount = 0
             aiGuideSubjectLabel = null
             aiGuideTargetX = 0.66
+            aiGuideTargetY = if (intent == ShootingIntent.PORTRAIT) 0.42 else 0.54
+            aiGuideBoxLeft = 0.35
+            aiGuideBoxTop = 0.35
+            aiGuideBoxRight = 0.65
+            aiGuideBoxBottom = 0.65
             detectedSubjectGuidance = ""
             aiGuideAspectRatio = 1.0
             guidedAnalysisFrame += 1L
@@ -565,10 +570,12 @@ private fun LumaCameraApplication() {
                             recognizedShootingIntent = classification.intent
                         }
                     },
-                    onFaceDetected = { x, y, area ->
+                    onFaceDetected = { x, y, area, left, top, right, bottom ->
                         guidedAnalysisFrame += 1L
                         faceCenterX = x; faceCenterY = y; faceArea = area
                         aiGuideCenterX = x; aiGuideCenterY = y; aiGuideAreaRatio = area
+                        aiGuideBoxLeft = left; aiGuideBoxTop = top
+                        aiGuideBoxRight = right; aiGuideBoxBottom = bottom
                         faceGuidance = "얼굴 피사체 감지 · 구도 분석 중"
                     },
                     onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
@@ -665,7 +672,7 @@ private fun CameraPreview(
     onPhotoQualityLines: (List<String>) -> Unit,
     onCameraCapabilitySummary: (String) -> Unit,
     onSceneLabels: (List<SceneLabelInput>) -> Unit,
-    onFaceDetected: (Double, Double, Double) -> Unit,
+    onFaceDetected: (Double, Double, Double, Double, Double, Double, Double) -> Unit,
     onFaceLost: () -> Unit,
     onDetectedSubjects: (List<DetectedSubjectInput>) -> Unit,
     onFocusPoint: (Double, Double) -> Unit = { _, _ -> }
@@ -819,11 +826,16 @@ private fun CameraPreview(
                                             val rotatedHeight = if (rotation == 90 || rotation == 270) mediaImage.width else mediaImage.height
                                             val width = rotatedWidth.toDouble().coerceAtLeast(1.0)
                                             val height = rotatedHeight.toDouble().coerceAtLeast(1.0)
-                                            val rawCenterX = (bounds.centerX() / width).coerceIn(0.0, 1.0)
-                                            val centerX = if (lensFacing == CameraSelector.LENS_FACING_FRONT) 1.0 - rawCenterX else rawCenterX
-                                            val centerY = (bounds.centerY() / height).coerceIn(0.0, 1.0)
-                                            val area = (bounds.width().toDouble() * bounds.height().toDouble() / (width * height)).coerceIn(0.0, 1.0)
-                                            onFaceDetected(centerX, centerY, area)
+                                            val rawLeft = (bounds.left / width).coerceIn(0.0, 1.0)
+                                            val rawRight = (bounds.right / width).coerceIn(0.0, 1.0)
+                                            val left = if (lensFacing == CameraSelector.LENS_FACING_FRONT) 1.0 - rawRight else rawLeft
+                                            val right = if (lensFacing == CameraSelector.LENS_FACING_FRONT) 1.0 - rawLeft else rawRight
+                                            val centerX = (left + right) / 2.0
+                                            val top = (bounds.top / height).coerceIn(0.0, 1.0)
+                                            val bottom = (bounds.bottom / height).coerceIn(0.0, 1.0)
+                                            val centerY = (top + bottom) / 2.0
+                                            val area = ((right - left) * (bottom - top)).coerceIn(0.0, 1.0)
+                                            onFaceDetected(centerX, centerY, area, left, top, right, bottom)
                                         }
                                     } else if (portraitMode) {
                                         Log.w(TAG, "On-device face detection failed", faceTask.exception)
