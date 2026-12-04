@@ -21,7 +21,11 @@ data class SubjectCompositionResult(
     val guidance: String,
     val edgeClearanceRatio: Double = 0.0,
     val secondarySubjectCount: Int = 0,
-    val overlapWarning: Boolean = false
+    val overlapWarning: Boolean = false,
+    val left: Double = 0.0,
+    val top: Double = 0.0,
+    val right: Double = 1.0,
+    val bottom: Double = 1.0
 )
 
 /**
@@ -130,7 +134,11 @@ object SubjectCompositionAnalyzer {
             guidance = listOfNotNull(position, scale, vertical).plus(relationships).joinToString(" "),
             edgeClearanceRatio = edgeClearance,
             secondarySubjectCount = secondary.size,
-            overlapWarning = overlapWarning
+            overlapWarning = overlapWarning,
+            left = chosen.subject.left,
+            top = chosen.subject.top,
+            right = chosen.subject.right,
+            bottom = chosen.subject.bottom
         )
     }
 
