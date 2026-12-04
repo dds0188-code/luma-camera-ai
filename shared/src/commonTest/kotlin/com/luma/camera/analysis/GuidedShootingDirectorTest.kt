@@ -129,4 +129,32 @@ class GuidedShootingDirectorTest {
         )
         assertEquals(55.0, state.targetPitchDegrees)
     }
+
+    @Test fun compositionTargetDoesNotReverseWhenSubjectCrossesCenter() {
+        var state = GuidedShootingDirector.start(input(x = 0.30, area = 0.18, pitch = 45.0))
+        repeat(3) {
+            state = GuidedShootingDirector.advance(state, input(x = 0.30, area = 0.18, pitch = 45.0))
+        }
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        val lockedX = state.targetCenterX
+        assertEquals(0.38, lockedX, 0.001)
+
+        state = GuidedShootingDirector.advance(
+            state, input(x = 0.78, y = 0.75, area = 0.18, pitch = 45.0)
+        )
+        assertEquals(lockedX, state.targetCenterX, 0.001)
+        assertEquals(0.54, state.targetCenterY, 0.001)
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+    }
+
+    @Test fun portraitCompositionTargetUsesUpperThirdAndRemainsFixed() {
+        val portraitInput = input(x = 0.72, y = 0.55, area = 0.18, pitch = 0.0).copy(
+            intent = ShootingIntent.PORTRAIT
+        )
+        var state = GuidedShootingDirector.start(portraitInput)
+        repeat(3) { state = GuidedShootingDirector.advance(state, portraitInput) }
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        assertEquals(0.62, state.targetCenterX, 0.001)
+        assertEquals(0.42, state.targetCenterY, 0.001)
+    }
 }
