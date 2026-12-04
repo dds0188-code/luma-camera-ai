@@ -191,6 +191,11 @@ private fun LumaCameraApplication() {
     var aiGuideMissedFrames by remember { mutableStateOf(0) }
     var aiGuideSubjectCount by remember { mutableStateOf(0) }
     var aiGuideTargetX by remember { mutableStateOf(0.66) }
+    var aiGuideTargetY by remember { mutableStateOf(0.54) }
+    var aiGuideBoxLeft by remember { mutableStateOf(0.35) }
+    var aiGuideBoxTop by remember { mutableStateOf(0.35) }
+    var aiGuideBoxRight by remember { mutableStateOf(0.65) }
+    var aiGuideBoxBottom by remember { mutableStateOf(0.65) }
     var aiGuideTargetLocked by remember { mutableStateOf(false) }
     var focusPointX by remember { mutableStateOf(0.5) }
     var focusPointY by remember { mutableStateOf(0.5) }
@@ -290,6 +295,7 @@ private fun LumaCameraApplication() {
         guidedShootingState = GuidedShootingDirector.advance(previous, guidedInput)
         if (guidedShootingState?.stage == GuidedStage.COMPOSITION) {
             aiGuideTargetX = guidedShootingState?.targetCenterX ?: aiGuideTargetX
+            aiGuideTargetY = guidedShootingState?.targetCenterY ?: aiGuideTargetY
             aiGuideTargetLocked = true
         }
     }
@@ -428,6 +434,11 @@ private fun LumaCameraApplication() {
             aiGuideSubjectCount = 0
             aiGuideSubjectLabel = null
             aiGuideTargetX = 0.66
+            aiGuideTargetY = if (intent == ShootingIntent.PORTRAIT) 0.42 else 0.54
+            aiGuideBoxLeft = 0.35
+            aiGuideBoxTop = 0.35
+            aiGuideBoxRight = 0.65
+            aiGuideBoxBottom = 0.65
             detectedSubjectGuidance = ""
             detectedSubjectAreaRatio = 0.0
             aiGuideAspectRatio = 1.0
@@ -440,6 +451,11 @@ private fun LumaCameraApplication() {
         aiGuideCenterY = aiGuideCenterY,
         aiGuideAreaRatio = aiGuideAreaRatio,
         aiGuideTargetX = aiGuideTargetX,
+        aiGuideTargetY = aiGuideTargetY,
+        aiGuideBoxLeft = aiGuideBoxLeft,
+        aiGuideBoxTop = aiGuideBoxTop,
+        aiGuideBoxRight = aiGuideBoxRight,
+        aiGuideBoxBottom = aiGuideBoxBottom,
         focusPointX = focusPointX,
         focusPointY = focusPointY,
         focusPointVisible = focusPointVisible,
@@ -561,15 +577,21 @@ private fun LumaCameraApplication() {
                         guidedAnalysisFrame += 1L
                         val result = SubjectCompositionAnalyzer.analyze(subjects, aiGuideCenterX, aiGuideCenterY, aiGuideSubjectLabel)
                         if (result != null) {
+                            val hadTrackedSubject = aiGuideAreaRatio > 0.001
                             aiGuideMissedFrames = 0
                             aiGuideSubjectCount = result.secondarySubjectCount + 1
                             aiGuideAspectRatio = result.aspectRatio
                             if (result.label != null) aiGuideSubjectLabel = result.label
                             detectedSubjectAreaRatio = result.areaRatio
-                            // Smooth box motion so one noisy detector frame cannot jerk the guide.
-                            aiGuideCenterX = aiGuideCenterX * 0.62 + result.centerX * 0.38
-                            aiGuideCenterY = aiGuideCenterY * 0.62 + result.centerY * 0.38
-                            aiGuideAreaRatio = aiGuideAreaRatio * 0.62 + result.areaRatio * 0.38
+                            // Smooth the center and all four edges together; initialize directly
+                            // on first lock so the overlay never animates in from an unrelated box.
+                            aiGuideCenterX = if (hadTrackedSubject) aiGuideCenterX * 0.62 + result.centerX * 0.38 else result.centerX
+                            aiGuideCenterY = if (hadTrackedSubject) aiGuideCenterY * 0.62 + result.centerY * 0.38 else result.centerY
+                            aiGuideAreaRatio = if (hadTrackedSubject) aiGuideAreaRatio * 0.62 + result.areaRatio * 0.38 else result.areaRatio
+                            aiGuideBoxLeft = if (hadTrackedSubject) aiGuideBoxLeft * 0.62 + result.left * 0.38 else result.left
+                            aiGuideBoxTop = if (hadTrackedSubject) aiGuideBoxTop * 0.62 + result.top * 0.38 else result.top
+                            aiGuideBoxRight = if (hadTrackedSubject) aiGuideBoxRight * 0.62 + result.right * 0.38 else result.right
+                            aiGuideBoxBottom = if (hadTrackedSubject) aiGuideBoxBottom * 0.62 + result.bottom * 0.38 else result.bottom
                             if (!aiGuideTargetLocked) {
                                 aiGuideTargetX = if (result.centerX < 0.5) 0.66 else 0.34
                                 aiGuideTargetLocked = true
@@ -583,6 +605,10 @@ private fun LumaCameraApplication() {
                                 aiGuideAreaRatio = 0.0
                                 aiGuideSubjectCount = 0
                                 aiGuideSubjectLabel = null
+                                aiGuideBoxLeft = 0.35
+                                aiGuideBoxTop = 0.35
+                                aiGuideBoxRight = 0.65
+                                aiGuideBoxBottom = 0.65
                                 aiGuideTargetLocked = false
                             }
                         }
