@@ -266,4 +266,32 @@ class SubjectCompositionAnalyzerTest {
         assertTrue(bottom?.guidance?.contains("아래쪽 가장자리") == true)
     }
 
+    @Test fun exposesSelectedSubjectBoundsForLinkedLightingAnalysis() {
+        val person = DetectedSubjectInput(0.20, 0.18, 0.58, 0.82, "Person", 0.96)
+        val result = SubjectCompositionAnalyzer.analyze(listOf(person))
+        assertEquals(person, result?.selectedSubject)
+    }
+
+    @Test fun reversesCenteredLandscapeCropToOriginalFrameCoordinates() {
+        val cropped = DetectedSubjectInput(0.25, 0.20, 0.75, 0.80, "Cup", 0.9)
+        val restored = SubjectCompositionAnalyzer.unmapFromAspectCrop(
+            cropped, sourceAspectRatio = 16.0 / 9.0, targetAspectRatio = 1.0
+        )
+        assertEquals(0.359375, restored.left, 0.0001)
+        assertEquals(0.640625, restored.right, 0.0001)
+        assertEquals(cropped.top, restored.top)
+        assertEquals(cropped.bottom, restored.bottom)
+    }
+
+    @Test fun reversesCenteredPortraitCropToOriginalFrameCoordinates() {
+        val cropped = DetectedSubjectInput(0.20, 0.25, 0.80, 0.75, "Person", 0.95)
+        val restored = SubjectCompositionAnalyzer.unmapFromAspectCrop(
+            cropped, sourceAspectRatio = 3.0 / 4.0, targetAspectRatio = 9.0 / 16.0
+        )
+        assertTrue(restored.top > cropped.top)
+        assertTrue(restored.bottom < cropped.bottom)
+        assertEquals(cropped.left, restored.left)
+        assertEquals(cropped.right, restored.right)
+    }
+
 }
