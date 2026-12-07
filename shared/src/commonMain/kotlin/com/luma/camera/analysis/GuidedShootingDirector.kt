@@ -44,8 +44,8 @@ object GuidedShootingDirector {
         return GuidedShootingState(
             stage = GuidedStage.ANGLE,
             targetPitchDegrees = pitch,
-            targetCenterX = preferredThird(safeUnit(input.subjectCenterX, 0.5)),
-            targetCenterY = preferredVertical(input.intent),
+            targetCenterX = preferredCompositionTarget(input).first,
+            targetCenterY = preferredCompositionTarget(input).second,
             instruction = angleInstruction(input.intent, pitch, input.subjectDetected),
             targetDerivedFromSubject = subjectBased
         )
@@ -73,8 +73,9 @@ object GuidedShootingDirector {
             ShootingIntent.PORTRAIT -> 4.0
             ShootingIntent.LANDSCAPE, ShootingIntent.ARCHITECTURE -> 3.0
         }
-        val targetY = if (previous.stage == GuidedStage.COMPOSITION) previous.targetCenterY else preferredVertical(input.intent)
-        val targetX = if (previous.stage == GuidedStage.COMPOSITION) previous.targetCenterX else preferredThird(centerX)
+        val initialCompositionTarget = preferredCompositionTarget(input)
+        val targetY = if (previous.stage == GuidedStage.COMPOSITION) previous.targetCenterY else initialCompositionTarget.second
+        val targetX = if (previous.stage == GuidedStage.COMPOSITION) previous.targetCenterX else initialCompositionTarget.first
 
         if (previous.stage == GuidedStage.READY) {
             return previous.copy(instruction = "4단계 · 촬영 준비 완료 · 초점, 노출, 수평과 배경 가장자리를 확인하세요.")
@@ -111,10 +112,10 @@ object GuidedShootingDirector {
         } else nextStage
         val resolvedStable = if (resolvedStage != previous.stage) 0 else stable
         val compositionX = if (resolvedStage == GuidedStage.COMPOSITION && previous.stage != GuidedStage.COMPOSITION) {
-            preferredThird(centerX)
+            preferredCompositionTarget(input).first
         } else targetX
         val compositionY = if (resolvedStage == GuidedStage.COMPOSITION && previous.stage != GuidedStage.COMPOSITION) {
-            preferredVertical(input.intent)
+            preferredCompositionTarget(input).second
         } else targetY
 
         val instruction = when (resolvedStage) {
@@ -125,7 +126,16 @@ object GuidedShootingDirector {
             } else {
                 val side = if (compositionX < 0.5) "왼쪽" else "오른쪽"
                 val vertical = if (compositionY < 0.5) "위쪽" else "아래쪽"
-                "3단계 · 배율 확인 완료 · 피사체를 " + side + " 삼분할 지점에 두고 " + vertical + " 여백을 정리하세요."
+                when (input.intent) {
+                    ShootingIntent.PORTRAIT -> "3단계 · 인물의 눈 위치를 상단 기준선에 맞추고 머리 위 여백을 정리하세요."
+                    ShootingIntent.FOOD -> if (input.visibleSubjectCount >= 3) {
+                        "3단계 · 음식과 소품 묶음을 중앙에 안정적으로 배치하고 접시 가장자리 여백을 확인하세요."
+                    } else {
+                        "3단계 · 주 피사체를 " + side + " 삼분할 지점에 두고 음식이 향하는 쪽 여백을 남겨보세요."
+                    }
+                    ShootingIntent.LANDSCAPE -> "3단계 · 주 피사체를 " + side + " 삼분할 지점, " + vertical + " 교차점에 두고 전경과 하늘의 비율을 정리하세요."
+                    ShootingIntent.ARCHITECTURE -> "3단계 · 건물의 중심축을 화면 중앙에 맞추고 수직선과 좌우 대칭을 확인하세요."
+                }
             }
             GuidedStage.READY -> "4단계 · 촬영 준비 완료 · 초점, 노출, 수평과 배경 가장자리를 확인하세요."
         }
@@ -168,6 +178,21 @@ object GuidedShootingDirector {
         }
         val target = (current * sqrt(desiredArea / area).toFloat()).coerceIn(min, max)
         return target.takeIf { abs(it - current) >= 0.12f }
+    }
+
+    private fun preferredCompositionTarget(input: GuidedShootingInput): Pair<Double, Double> {
+        val centerX = safeUnit(input.subjectCenterX, 0.5)
+        val centerY = safeUnit(input.subjectCenterY, 0.5)
+        return when (input.intent) {
+            ShootingIntent.PORTRAIT -> preferredThird(centerX) to 0.42
+            ShootingIntent.FOOD -> if (input.visibleSubjectCount >= 3) {
+                0.50 to 0.54
+            } else {
+                preferredThird(centerX) to 0.54
+            }
+            ShootingIntent.LANDSCAPE -> preferredThird(centerX) to if (centerY < 0.5) 0.38 else 0.62
+            ShootingIntent.ARCHITECTURE -> 0.50 to 0.50
+        }
     }
 
     private fun preferredThird(centerX: Double): Double = if (centerX < 0.5) 0.38 else 0.62
