@@ -694,9 +694,9 @@ private fun CameraPreview(
     onPhotoQualityLines: (List<String>) -> Unit,
     onCameraCapabilitySummary: (String) -> Unit,
     onSceneLabels: (List<SceneLabelInput>) -> Unit,
-    onFaceDetected: (Double, Double, Double, Double, Double, Double, Double, Double) -> Unit,
+    onFaceDetected: (Double, Double, Double, Double, Double, Double, Double, Double, List<Int>, Int, Int, Int, Boolean) -> Unit,
     onFaceLost: () -> Unit,
-    onDetectedSubjects: (List<DetectedSubjectInput>, Double) -> Unit,
+    onDetectedSubjects: (List<DetectedSubjectInput>, Double, List<Int>, Int, Int, Int, Boolean) -> Unit,
     onFocusPoint: (Double, Double) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
@@ -773,9 +773,10 @@ private fun CameraPreview(
                         try {
                             val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
                             val meterNow = SystemClock.elapsedRealtime()
+                            val lightingSamples = sampleLumaGrid(proxy, 24, 14)
                             if (meterNow - lastExposureMeterTimestamp >= 350L) {
                                 lastExposureMeterTimestamp = meterNow
-                                val samples = sampleLumaGrid(proxy, 24, 14)
+                                val samples = lightingSamples
                                 if (samples.isNotEmpty()) {
                                     val meter = ExposureMeterAnalyzer.analyze(samples)
                                     val lighting = LightingSceneAnalyzer.analyze(samples, 24, 14)
@@ -860,7 +861,7 @@ private fun CameraPreview(
                                             val bottom = (bounds.bottom / height).coerceIn(0.0, 1.0)
                                             val centerY = (top + bottom) / 2.0
                                             val area = ((right - left) * (bottom - top)).coerceIn(0.0, 1.0)
-                                            onFaceDetected(centerX, centerY, area, left, top, right, bottom, width / height)
+                                            onFaceDetected(centerX, centerY, area, left, top, right, bottom, width / height, lightingSamples, 24, 14, rotation, lensFacing == CameraSelector.LENS_FACING_FRONT)
                                         }
                                     } else if (portraitMode) {
                                         Log.w(TAG, "On-device face detection failed", faceTask.exception)
@@ -895,7 +896,7 @@ private fun CameraPreview(
                                                     confidence = bestLabel?.confidence?.toDouble() ?: 0.65
                                                 )
                                             }
-                                            onDetectedSubjects(subjects, frameWidth / frameHeight)
+                                            onDetectedSubjects(subjects, frameWidth / frameHeight, lightingSamples, 24, 14, rotation, lensFacing == CameraSelector.LENS_FACING_FRONT)
                                         } else {
                                             Log.w(TAG, "On-device object detection failed", objectTask.exception)
                                         }
