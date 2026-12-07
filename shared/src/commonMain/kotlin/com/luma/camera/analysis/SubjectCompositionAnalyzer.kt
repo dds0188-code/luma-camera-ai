@@ -28,7 +28,9 @@ data class SubjectCompositionResult(
     val bottom: Double = 1.0,
     val detectionConfidence: Double = 0.0,
     val subjectReliability: Double = 0.0,
-    val isGroupedComposition: Boolean = false
+    val isGroupedComposition: Boolean = false,
+    val backgroundDistractionCount: Int = 0,
+    val backgroundDistractionWarning: Boolean = false
 )
 
 /**
@@ -152,6 +154,13 @@ object SubjectCompositionAnalyzer {
         val groupCenterY = (groupTop + groupBottom) / 2.0
         val secondary = groupMembers.filter { it !== chosen }
         val overlapWarning = secondary.any { intersectionOverUnion(chosen, it) >= 0.10 }
+        // A small, ungrouped detection that nearly touches the main subject can create a
+        // distracting tangent (for example, a wall edge appearing to grow from a cup).
+        // This is a 2D bounding-box cue only; it does not claim depth or segmentation.
+        val backgroundDistractors = valid.filter { candidate ->
+            candidate !== chosen && candidate !in groupMembers && candidate.area <= 0.55 &&
+                isEdgeTangent(chosen, candidate)
+        }
         val edgeClearance = minOf(groupLeft, 1.0 - groupRight, groupTop, 1.0 - groupBottom)
             .coerceAtLeast(0.0)
 
@@ -195,6 +204,9 @@ object SubjectCompositionAnalyzer {
                 add("주요 피사체 " + groupMembers.size + "개가 한 구도에 있어요 · 보조 대상이 프레임 끝에서 잘리지 않는지 확인하세요.")
             }
         }
+        if (backgroundDistractors.isNotEmpty()) {
+            relationships.add("주 피사체 가장자리에 배경 물체가 붙어 보일 수 있어요 · 카메라를 좌우나 위아래로 조금 옮겨 윤곽을 분리해 보세요.")
+        }
         val reliability = (
             chosen.confidence * 0.55 +
                 semanticRelevance(chosen.subject.label, intent).coerceIn(0.5, 1.25) / 1.25 * 0.25 +
@@ -217,7 +229,9 @@ object SubjectCompositionAnalyzer {
             bottom = groupBottom,
             detectionConfidence = chosen.confidence,
             subjectReliability = reliability,
-            isGroupedComposition = secondary.isNotEmpty()
+            isGroupedComposition = secondary.isNotEmpty(),
+            backgroundDistractionCount = backgroundDistractors.size,
+            backgroundDistractionWarning = backgroundDistractors.isNotEmpty()
         )
     }
 
@@ -284,6 +298,19 @@ object SubjectCompositionAnalyzer {
             }
         }
         return sceneAffinity.coerceIn(0.35, 1.5)
+    }
+
+    private fun isEdgeTangent(a: Candidate, b: Candidate): Boolean {
+        val horizontalOverlap = (minOf(a.subject.right, b.subject.right) - maxOf(a.subject.left, b.subject.left))
+            .coerceAtLeast(0.0)
+        val verticalOverlap = (minOf(a.subject.bottom, b.subject.bottom) - maxOf(a.subject.top, b.subject.top))
+            .coerceAtLeast(0.0)
+        val horizontalRatio = horizontalOverlap / minOf(a.width, b.width).coerceAtLeast(0.001)
+        val verticalRatio = verticalOverlap / minOf(a.height, b.height).coerceAtLeast(0.001)
+        val verticalGap = maxOf(0.0, maxOf(a.subject.top, b.subject.top) - minOf(a.subject.bottom, b.subject.bottom))
+        val horizontalGap = maxOf(0.0, maxOf(a.subject.left, b.subject.left) - minOf(a.subject.right, b.subject.right))
+        return (horizontalRatio >= 0.45 && verticalGap <= 0.045) ||
+            (verticalRatio >= 0.45 && horizontalGap <= 0.045)
     }
 
     private fun intersectionOverUnion(a: Candidate, b: Candidate): Double {
