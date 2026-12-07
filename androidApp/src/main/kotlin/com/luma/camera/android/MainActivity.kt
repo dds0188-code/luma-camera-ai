@@ -630,7 +630,7 @@ private fun LumaCameraApplication() {
                             }
                         }
                         if (result != null) {
-                            detectedSubjectGuidance = (result.label?.let { label -> "$label · " } ?: "") + result.guidance
+                            detectedSubjectGuidance = "${result.compositionGrade} ${result.compositionScore}점 · " + (result.label?.let { label -> "$label · " } ?: "") + result.guidance
                         } else if (aiGuideMissedFrames >= 3) {
                             detectedSubjectGuidance = ""
                         }
