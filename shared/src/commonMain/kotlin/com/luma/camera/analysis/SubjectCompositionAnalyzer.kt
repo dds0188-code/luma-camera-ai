@@ -139,7 +139,7 @@ object SubjectCompositionAnalyzer {
                 candidate.centerX - chosen.centerX,
                 candidate.centerY - chosen.centerY
             ) <= GROUP_DISTANCE
-        }.filter { it === chosen || it.area <= 0.55 }
+        }.filter { it === chosen || (it.area <= 0.55 && semanticRelevance(it.subject.label) >= 0.8) }
         val groupLeft = groupMembers.minOf { it.subject.left }
         val groupTop = groupMembers.minOf { it.subject.top }
         val groupRight = groupMembers.maxOf { it.subject.right }
@@ -210,9 +210,10 @@ object SubjectCompositionAnalyzer {
             "drink", "bottle", "flower", "plant", "animal", "cat", "dog",
             "book", "phone", "cake", "pizza", "sandwich", "fruit"
         )
+        val words = normalized.split(" ").toSet()
         return when {
-            normalized in backgroundLabels -> 0.48
-            normalized in foregroundLabels -> 1.24
+            normalized in backgroundLabels || words.any { it in backgroundLabels } -> 0.48
+            normalized in foregroundLabels || words.any { it in foregroundLabels } -> 1.24
             else -> 1.0
         }
     }
