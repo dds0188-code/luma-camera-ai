@@ -162,4 +162,46 @@ class SubjectCompositionAnalyzerTest {
         assertEquals(0.10, result?.left ?: -1.0, 0.001)
         assertEquals(0.38, result?.right ?: -1.0, 0.001)
     }
+    @Test fun foodScenePrefersCoffeeAndDishOverPersonOrTable() {
+        val table = DetectedSubjectInput(0.02, 0.08, 0.98, 0.94, "Table", 0.99)
+        val person = DetectedSubjectInput(0.05, 0.05, 0.90, 0.95, "Person", 0.99)
+        val coffee = DetectedSubjectInput(0.34, 0.28, 0.68, 0.72, "Coffee cup", 0.88)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(table, person, coffee),
+            intent = ShootingIntent.FOOD
+        )
+        assertEquals("Coffee cup", result?.label)
+    }
+
+    @Test fun landscapeScenePrefersTreeOverPersonAndIndoorBackground() {
+        val wall = DetectedSubjectInput(0.0, 0.0, 1.0, 1.0, "Wall", 0.99)
+        val person = DetectedSubjectInput(0.12, 0.18, 0.62, 0.92, "Person", 0.98)
+        val tree = DetectedSubjectInput(0.56, 0.12, 0.90, 0.88, "Tree", 0.86)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(wall, person, tree),
+            intent = ShootingIntent.LANDSCAPE
+        )
+        assertEquals("Tree", result?.label)
+    }
+
+    @Test fun architectureScenePrefersBuildingStructureOverPerson() {
+        val person = DetectedSubjectInput(0.12, 0.16, 0.62, 0.92, "Person", 0.99)
+        val building = DetectedSubjectInput(0.38, 0.08, 0.94, 0.92, "Building", 0.86)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(person, building),
+            intent = ShootingIntent.ARCHITECTURE
+        )
+        assertEquals("Building", result?.label)
+    }
+
+    @Test fun weakConfidenceSceneCandidatesDoNotDisplaceReliableSubject() {
+        val cup = DetectedSubjectInput(0.30, 0.30, 0.62, 0.72, "Cup", 0.72)
+        val weakFood = DetectedSubjectInput(0.05, 0.05, 0.95, 0.95, "Pizza", 0.21)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(weakFood, cup),
+            intent = ShootingIntent.FOOD
+        )
+        assertEquals("Cup", result?.label)
+    }
+
 }
