@@ -592,7 +592,7 @@ private fun LumaCameraApplication() {
                         val croppedSubjects = subjects.map {
                             SubjectCompositionAnalyzer.mapToAspectCrop(it, sourceAspectRatio, captureAspectRatioValue(captureAspectRatio))
                         }
-                        val result = SubjectCompositionAnalyzer.analyze(croppedSubjects, aiGuideCenterX, aiGuideCenterY, aiGuideSubjectLabel, currentShootingIntent)
+                        val result = SubjectCompositionAnalyzer.analyze(croppedSubjects, aiGuideCenterX, aiGuideCenterY, aiGuideSubjectLabel, shootingIntent)
                         if (result != null) {
                             val hadTrackedSubject = aiGuideAreaRatio > 0.001
                             aiGuideMissedFrames = 0
