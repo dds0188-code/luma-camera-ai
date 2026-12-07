@@ -82,7 +82,8 @@ object SubjectCompositionAnalyzer {
         subjects: List<DetectedSubjectInput>,
         previousCenterX: Double? = null,
         previousCenterY: Double? = null,
-        previousLabel: String? = null
+        previousLabel: String? = null,
+        intent: ShootingIntent? = null
     ): SubjectCompositionResult? {
         val valid = subjects.mapNotNull { raw ->
             val left = raw.left.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@mapNotNull null
@@ -130,7 +131,7 @@ object SubjectCompositionAnalyzer {
                 else -> 0.72
             }
             sizeScore * confidenceScore * centrality * areaPenalty * continuity *
-                labelAffinity * semanticRelevance(candidate.subject.label)
+                labelAffinity * semanticRelevance(candidate.subject.label, intent)
         } ?: return null
 
         // Nearby detections form one composition only when spatially coherent.
@@ -139,7 +140,7 @@ object SubjectCompositionAnalyzer {
                 candidate.centerX - chosen.centerX,
                 candidate.centerY - chosen.centerY
             ) <= GROUP_DISTANCE
-        }.filter { it === chosen || (it.area <= 0.55 && semanticRelevance(it.subject.label) >= 0.8) }
+        }.filter { it === chosen || (it.area <= 0.55 && semanticRelevance(it.subject.label, intent) >= 0.8) }
         val groupLeft = groupMembers.minOf { it.subject.left }
         val groupTop = groupMembers.minOf { it.subject.top }
         val groupRight = groupMembers.maxOf { it.subject.right }
@@ -175,7 +176,7 @@ object SubjectCompositionAnalyzer {
         }
         val reliability = (
             chosen.confidence * 0.55 +
-                semanticRelevance(chosen.subject.label).coerceIn(0.5, 1.25) / 1.25 * 0.25 +
+                semanticRelevance(chosen.subject.label, intent).coerceIn(0.5, 1.25) / 1.25 * 0.25 +
                 (1.0 - if (chosen.area > 0.68) 0.8 else 0.0) * 0.20
             ).coerceIn(0.0, 1.0)
 
@@ -199,23 +200,69 @@ object SubjectCompositionAnalyzer {
         )
     }
 
-    private fun semanticRelevance(label: String?): Double {
+    /**
+     * Scene-aware semantic prior. ML Kit labels are generic, so this is deliberately
+     * a ranking prior rather than a claim of deep semantic understanding. Geometry,
+     * confidence and temporal continuity still contribute to the final score.
+     */
+    private fun semanticRelevance(label: String?, intent: ShootingIntent?): Double {
         val normalized = label?.lowercase()?.trim()?.replace('_', ' ') ?: return 1.0
-        val backgroundLabels = setOf(
+        val words = normalized.split(" ").filter { it.isNotBlank() }.toSet()
+        fun matches(vararg terms: String) = normalized in terms || words.any { it in terms }
+        val background = matches(
             "wall", "floor", "ceiling", "table", "road", "sky", "building",
-            "window", "door", "furniture", "room", "curtain", "cabinet"
+            "window", "door", "furniture", "room", "curtain", "cabinet",
+            "counter", "shelf", "ground", "grass", "cloud"
         )
-        val foregroundLabels = setOf(
-            "person", "face", "food", "dish", "plate", "bowl", "cup", "coffee",
-            "drink", "bottle", "flower", "plant", "animal", "cat", "dog",
-            "book", "phone", "cake", "pizza", "sandwich", "fruit"
+        val people = matches("person", "face", "people", "human", "man", "woman", "child")
+        val food = matches(
+            "food", "dish", "plate", "bowl", "cup", "coffee", "drink", "bottle",
+            "cake", "pizza", "sandwich", "fruit", "meal", "dessert", "bread",
+            "pastry", "sushi", "salad", "cutlery", "spoon", "fork"
         )
-        val words = normalized.split(" ").toSet()
-        return when {
-            normalized in backgroundLabels || words.any { it in backgroundLabels } -> 0.48
-            normalized in foregroundLabels || words.any { it in foregroundLabels } -> 1.24
-            else -> 1.0
+        val landscape = matches(
+            "mountain", "tree", "plant", "forest", "lake", "water", "river",
+            "sea", "ocean", "flower", "field", "sunset", "sunrise", "sky"
+        )
+        val architecture = matches(
+            "building", "house", "bridge", "tower", "church", "architecture",
+            "facade", "column", "arch", "staircase", "window", "door", "roof"
+        )
+        val portrait = people || matches("clothing", "hair", "eye")
+        val sceneAffinity = when (intent) {
+            ShootingIntent.FOOD -> when {
+                food -> 1.42
+                people -> 0.72
+                background -> 0.42
+                else -> 0.88
+            }
+            ShootingIntent.PORTRAIT -> when {
+                portrait -> 1.48
+                background -> 0.52
+                food || landscape || architecture -> 0.72
+                else -> 0.92
+            }
+            ShootingIntent.LANDSCAPE -> when {
+                landscape -> 1.38
+                architecture -> 0.92
+                people -> 0.68
+                background -> 0.82
+                else -> 0.94
+            }
+            ShootingIntent.ARCHITECTURE -> when {
+                architecture -> 1.42
+                landscape -> 0.92
+                people -> 0.66
+                background -> 0.78
+                else -> 0.94
+            }
+            null -> when {
+                background -> 0.48
+                people || food || landscape || architecture -> 1.24
+                else -> 1.0
+            }
         }
+        return sceneAffinity.coerceIn(0.35, 1.5)
     }
 
     private fun intersectionOverUnion(a: Candidate, b: Candidate): Double {
