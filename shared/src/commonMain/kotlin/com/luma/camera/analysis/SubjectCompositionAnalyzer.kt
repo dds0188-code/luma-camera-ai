@@ -34,7 +34,8 @@ data class SubjectCompositionResult(
     val recognitionUncertain: Boolean = false,
     val compositionScore: Int = 0,
     val compositionGrade: String = "분석 중",
-    val aestheticGuidance: String = ""
+    val aestheticGuidance: String = "",
+    val selectedSubject: DetectedSubjectInput? = null
 )
 
 /**
@@ -70,6 +71,33 @@ object SubjectCompositionAnalyzer {
             subject.copy(
                 top = ((subject.top - cropTop) / visibleHeight).coerceIn(0.0, 1.0),
                 bottom = ((subject.bottom - cropTop) / visibleHeight).coerceIn(0.0, 1.0)
+            )
+        } else subject
+    }
+
+    /** Reverses the centered capture-ratio crop for sampling the original camera frame. */
+    fun unmapFromAspectCrop(
+        subject: DetectedSubjectInput,
+        sourceAspectRatio: Double,
+        targetAspectRatio: Double
+    ): DetectedSubjectInput {
+        if (!sourceAspectRatio.isFinite() || sourceAspectRatio <= 0.0 ||
+            !targetAspectRatio.isFinite() || targetAspectRatio <= 0.0
+        ) return subject
+
+        return if (sourceAspectRatio > targetAspectRatio) {
+            val visibleWidth = (targetAspectRatio / sourceAspectRatio).coerceIn(0.01, 1.0)
+            val cropLeft = (1.0 - visibleWidth) / 2.0
+            subject.copy(
+                left = (cropLeft + subject.left * visibleWidth).coerceIn(0.0, 1.0),
+                right = (cropLeft + subject.right * visibleWidth).coerceIn(0.0, 1.0)
+            )
+        } else if (sourceAspectRatio < targetAspectRatio) {
+            val visibleHeight = (sourceAspectRatio / targetAspectRatio).coerceIn(0.01, 1.0)
+            val cropTop = (1.0 - visibleHeight) / 2.0
+            subject.copy(
+                top = (cropTop + subject.top * visibleHeight).coerceIn(0.0, 1.0),
+                bottom = (cropTop + subject.bottom * visibleHeight).coerceIn(0.0, 1.0)
             )
         } else subject
     }
@@ -263,7 +291,8 @@ object SubjectCompositionAnalyzer {
             recognitionUncertain = recognitionUncertain,
             compositionScore = aesthetic.score,
             compositionGrade = aesthetic.grade,
-            aestheticGuidance = aesthetic.guidance
+            aestheticGuidance = aesthetic.guidance,
+            selectedSubject = chosen.subject
         )
     }
 
