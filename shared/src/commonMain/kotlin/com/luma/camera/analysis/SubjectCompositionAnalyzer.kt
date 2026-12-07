@@ -179,7 +179,7 @@ object SubjectCompositionAnalyzer {
             groupCenterY > 0.82 -> "아래쪽 여백이 부족할 수 있어요."
             else -> null
         }
-        val relationships = buildList {
+        val relationships = mutableListOf<String>().apply {
             if (overlapWarning) {
                 add("주 피사체와 보조 대상이 겹쳐 보여요 · 카메라를 좌우로 조금 이동해 윤곽을 분리해 보세요.")
             } else if (secondary.isNotEmpty()) {
