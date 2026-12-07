@@ -512,6 +512,11 @@ private fun LumaCameraApplication() {
             faceArea = 0.0
             aiGuideAreaRatio = 0.0
             detectedSubjectAreaRatio = 0.0
+            subjectLightingCondition = null
+            exposureRecommendation = null
+            aiCompositionScore = 0
+            aiDetectionConfidence = 0.0
+            aiEdgeClearance = 0.0
             aiGuideTargetLocked = false
             aiGuideMissedFrames = 0
             aiGuideSubjectCount = 0
@@ -642,7 +647,7 @@ private fun LumaCameraApplication() {
                         aiEdgeClearance = minOf(mapped.left, mapped.top, 1.0 - mapped.right, 1.0 - mapped.bottom).coerceAtLeast(0.0)
                         faceGuidance = "얼굴 피사체 감지 · " + (stableFaceLighting?.guidance ?: "구도 분석 중")
                     },
-                    onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
+                    onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; subjectLightingCondition = null; exposureRecommendation = null; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
                     onFocusPoint = { x, y -> focusPointX = x; focusPointY = y; focusPointVisible = true },
                     onDetectedSubjects = { subjects, sourceAspectRatio, lightingSamples, lightingWidth, lightingHeight, rotationDegrees, mirrorHorizontally ->
                         guidedAnalysisFrame += 1L
