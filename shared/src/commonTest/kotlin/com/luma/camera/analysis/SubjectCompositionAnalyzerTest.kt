@@ -286,7 +286,7 @@ class SubjectCompositionAnalyzerTest {
     @Test fun reversesCenteredPortraitCropToOriginalFrameCoordinates() {
         val cropped = DetectedSubjectInput(0.20, 0.25, 0.80, 0.75, "Person", 0.95)
         val restored = SubjectCompositionAnalyzer.unmapFromAspectCrop(
-            cropped, sourceAspectRatio = 3.0 / 4.0, targetAspectRatio = 9.0 / 16.0
+            cropped, sourceAspectRatio = 9.0 / 16.0, targetAspectRatio = 3.0 / 4.0
         )
         assertTrue(restored.top > cropped.top)
         assertTrue(restored.bottom < cropped.bottom)
