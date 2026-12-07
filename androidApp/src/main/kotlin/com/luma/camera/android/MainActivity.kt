@@ -81,6 +81,7 @@ import com.luma.camera.analysis.CaptureBurstOptions
 import com.luma.camera.analysis.ManualExposureOptions
 import com.luma.camera.analysis.ManualFocusOptions
 import com.luma.camera.analysis.ExposureMeterAnalyzer
+import com.luma.camera.analysis.LightingSceneAnalyzer
 import com.luma.camera.analysis.WhiteBalancePreset
 import com.luma.camera.analysis.FocusPeakingAnalyzer
 import com.luma.camera.analysis.FocusPeakingPoint
@@ -777,7 +778,1318 @@ private fun CameraPreview(
                                 val samples = sampleLumaGrid(proxy, 24, 14)
                                 if (samples.isNotEmpty()) {
                                     val meter = ExposureMeterAnalyzer.analyze(samples)
-                                    mainExecutor.execute { if (!isDisposed) onExposureMeter(meter.histogram.map { it.toFloat() }, meter.warning) }
+                                    val lighting = LightingSceneAnalyzer.analyze(samples, 24, 14)
+                                    val combinedGuidance = listOf(meter.warning, "${'
+                                }
+                            }
+                            if (currentFocusPeakingEnabled && meterNow - lastFocusPeakingTimestamp >= 250L) {
+                                lastFocusPeakingTimestamp = meterNow
+                                val width = 40
+                                val height = 30
+                                val samples = sampleLumaGrid(proxy, width, height)
+                                if (samples.size == width * height) {
+                                    val points = FocusPeakingAnalyzer.analyze(
+                                        samples = samples,
+                                        width = width,
+                                        height = height,
+                                        threshold = 48,
+                                        rotationDegrees = proxy.imageInfo.rotationDegrees,
+                                        mirrorHorizontally = lensFacing == CameraSelector.LENS_FACING_FRONT,
+                                        maxPoints = 420
+                                    )
+                                    mainExecutor.execute { if (!isDisposed && currentFocusPeakingEnabled) onFocusPeakingPoints(points) }
+                                }
+                            }
+
+                            if (currentZebraExposureEnabled && meterNow - lastZebraTimestamp >= 300L) {
+                                lastZebraTimestamp = meterNow
+                                val width = 32
+                                val height = 24
+                                val samples = sampleLumaGrid(proxy, width, height)
+                                if (samples.size == width * height) {
+                                    val marks = ZebraExposureAnalyzer.analyze(
+                                        samples = samples,
+                                        width = width,
+                                        height = height,
+                                        threshold = 245,
+                                        rotationDegrees = proxy.imageInfo.rotationDegrees,
+                                        mirrorHorizontally = lensFacing == CameraSelector.LENS_FACING_FRONT,
+                                        maxMarks = 360
+                                    )
+                                    mainExecutor.execute { if (!isDisposed && currentZebraExposureEnabled) onZebraMarks(marks) }
+                                }
+                            }
+                            val portraitMode = currentShootingIntent == ShootingIntent.PORTRAIT
+                            val faceTask = if (portraitMode) detector.process(input) else Tasks.forResult(emptyList<com.google.mlkit.vision.face.Face>())
+                            val now = SystemClock.elapsedRealtime()
+                            val shouldLabelScene = now - lastSceneLabelTimestamp >= 1_000L
+                            val labelTask = if (shouldLabelScene) {
+                                lastSceneLabelTimestamp = now
+                                imageLabeler.process(input)
+                            } else {
+                                Tasks.forResult(emptyList<ImageLabel>())
+                            }
+                            val shouldDetectObjects = !portraitMode && now - lastObjectDetectionTimestamp >= 500L
+                            val objectTask = if (shouldDetectObjects) {
+                                lastObjectDetectionTimestamp = now
+                                objectDetector.process(input)
+                            } else {
+                                Tasks.forResult(emptyList<com.google.mlkit.vision.objects.DetectedObject>())
+                            }
+                            Tasks.whenAllComplete(faceTask, labelTask, objectTask).addOnCompleteListener(mainExecutor) {
+                                if (!isDisposed) {
+                                    if (portraitMode && faceTask.isSuccessful) {
+                                        val face = faceTask.result.maxByOrNull { it.boundingBox.width().toLong() * it.boundingBox.height().toLong() }
+                                        if (face == null) {
+                                            onFaceLost()
+                                        } else {
+                                            val bounds = face.boundingBox
+                                            val rotation = proxy.imageInfo.rotationDegrees
+                                            val rotatedWidth = if (rotation == 90 || rotation == 270) mediaImage.height else mediaImage.width
+                                            val rotatedHeight = if (rotation == 90 || rotation == 270) mediaImage.width else mediaImage.height
+                                            val width = rotatedWidth.toDouble().coerceAtLeast(1.0)
+                                            val height = rotatedHeight.toDouble().coerceAtLeast(1.0)
+                                            val rawLeft = (bounds.left / width).coerceIn(0.0, 1.0)
+                                            val rawRight = (bounds.right / width).coerceIn(0.0, 1.0)
+                                            val left = if (lensFacing == CameraSelector.LENS_FACING_FRONT) 1.0 - rawRight else rawLeft
+                                            val right = if (lensFacing == CameraSelector.LENS_FACING_FRONT) 1.0 - rawLeft else rawRight
+                                            val centerX = (left + right) / 2.0
+                                            val top = (bounds.top / height).coerceIn(0.0, 1.0)
+                                            val bottom = (bounds.bottom / height).coerceIn(0.0, 1.0)
+                                            val centerY = (top + bottom) / 2.0
+                                            val area = ((right - left) * (bottom - top)).coerceIn(0.0, 1.0)
+                                            onFaceDetected(centerX, centerY, area, left, top, right, bottom, width / height)
+                                        }
+                                    } else if (portraitMode) {
+                                        Log.w(TAG, "On-device face detection failed", faceTask.exception)
+                                    }
+                                    if (shouldLabelScene) {
+                                        if (labelTask.isSuccessful) {
+                                            onSceneLabels(labelTask.result.map { SceneLabelInput(it.text, it.confidence.toDouble()) })
+                                        } else {
+                                            Log.w(TAG, "On-device scene labeling failed", labelTask.exception)
+                                        }
+                                    }
+                                    if (shouldDetectObjects) {
+                                        if (objectTask.isSuccessful) {
+                                            val rotation = proxy.imageInfo.rotationDegrees
+                                            val rotatedWidth = if (rotation == 90 || rotation == 270) mediaImage.height else mediaImage.width
+                                            val rotatedHeight = if (rotation == 90 || rotation == 270) mediaImage.width else mediaImage.height
+                                            val frameWidth = rotatedWidth.toDouble().coerceAtLeast(1.0)
+                                            val frameHeight = rotatedHeight.toDouble().coerceAtLeast(1.0)
+                                            val subjects = objectTask.result.mapNotNull { detected ->
+                                                val bounds = detected.boundingBox
+                                                val rawLeft = (bounds.left / frameWidth).coerceIn(0.0, 1.0)
+                                                val rawRight = (bounds.right / frameWidth).coerceIn(0.0, 1.0)
+                                                val left = if (lensFacing == CameraSelector.LENS_FACING_FRONT) 1.0 - rawRight else rawLeft
+                                                val right = if (lensFacing == CameraSelector.LENS_FACING_FRONT) 1.0 - rawLeft else rawRight
+                                                val bestLabel = detected.labels.maxByOrNull { it.confidence }
+                                                DetectedSubjectInput(
+                                                    left = left,
+                                                    top = (bounds.top / frameHeight).coerceIn(0.0, 1.0),
+                                                    right = right,
+                                                    bottom = (bounds.bottom / frameHeight).coerceIn(0.0, 1.0),
+                                                    label = bestLabel?.text,
+                                                    confidence = bestLabel?.confidence?.toDouble() ?: 0.65
+                                                )
+                                            }
+                                            onDetectedSubjects(subjects, frameWidth / frameHeight)
+                                        } else {
+                                            Log.w(TAG, "On-device object detection failed", objectTask.exception)
+                                        }
+                                    }
+                                }
+                                analysisBusy.set(false)
+                                proxy.close()
+                            }
+                        } catch (error: Exception) {
+                            analysisBusy.set(false)
+                            proxy.close()
+                            Log.w(TAG, "Camera frame analysis failed", error)
+                        }
+                    }
+                }
+
+                provider.unbindAll()
+                val cameraSelector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
+                if (!provider.hasCamera(cameraSelector)) {
+                    throw IllegalStateException(if (lensFacing == CameraSelector.LENS_FACING_FRONT) "전면 카메라를 찾을 수 없습니다." else "후면 카메라를 찾을 수 없습니다.")
+                }
+                val boundCamera = provider.bindToLifecycle(
+                    lifecycleOwner, cameraSelector, preview, capture, analysis
+                )
+                imageCapture = capture
+
+                // Read Camera2 characteristics for the active rear camera. This is inspection only.
+                val camera2Info = Camera2CameraInfo.from(boundCamera.cameraInfo)
+                val isoRange = camera2Info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+                val shutterRange = camera2Info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+                val awbModes = camera2Info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)
+                    ?: intArrayOf(CameraCharacteristics.CONTROL_AWB_MODE_AUTO)
+                val capabilities = camera2Info.getCameraCharacteristic(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+                    ?: intArrayOf()
+                val manualSensorSupported = capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR)
+                val minimumFocus = camera2Info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
+                val camera2Control = runCatching { Camera2CameraControl.from(boundCamera.cameraControl) }.getOrNull()
+                val supportedWhiteBalancePresets = awbModes.toList().mapNotNull { mode ->
+                    when (mode) {
+                        CameraCharacteristics.CONTROL_AWB_MODE_AUTO -> WhiteBalancePreset.AUTO
+                        CameraCharacteristics.CONTROL_AWB_MODE_INCANDESCENT -> WhiteBalancePreset.INCANDESCENT
+                        CameraCharacteristics.CONTROL_AWB_MODE_FLUORESCENT -> WhiteBalancePreset.FLUORESCENT
+                        CameraCharacteristics.CONTROL_AWB_MODE_WARM_FLUORESCENT -> WhiteBalancePreset.WARM_FLUORESCENT
+                        CameraCharacteristics.CONTROL_AWB_MODE_DAYLIGHT -> WhiteBalancePreset.DAYLIGHT
+                        CameraCharacteristics.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT -> WhiteBalancePreset.CLOUDY_DAYLIGHT
+                        CameraCharacteristics.CONTROL_AWB_MODE_TWILIGHT -> WhiteBalancePreset.TWILIGHT
+                        CameraCharacteristics.CONTROL_AWB_MODE_SHADE -> WhiteBalancePreset.SHADE
+                        else -> null
+                    }
+                }.distinct()
+                onWhiteBalanceActionAvailable { preset ->
+                    if (preset !in supportedWhiteBalancePresets || camera2Control == null) {
+                        onCaptureStatus("선택한 화이트밸런스 모드를 지원하지 않습니다.")
+                    } else {
+                        val options = CaptureRequestOptions.Builder()
+                            .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, preset.toCamera2Mode())
+                            .build()
+                        val future = camera2Control.addCaptureRequestOptions(options)
+                        future.addListener({
+                            runCatching { future.get() }
+                                .onSuccess { onCaptureStatus("화이트밸런스 적용 · ${preset.label}") }
+                                .onFailure { error -> onCaptureStatus("화이트밸런스 적용 실패: ${error.localizedMessage ?: "카메라 오류"}") }
+                        }, mainExecutor)
+                    }
+                }
+                onWhiteBalancePresets(supportedWhiteBalancePresets)
+                val manualFocusAvailable = manualSensorSupported && minimumFocus.isFinite() && minimumFocus > 0f && camera2Control != null
+                onManualFocusSupport(manualFocusAvailable, if (manualFocusAvailable) minimumFocus else 0f)
+                val manualExposureAvailable = manualSensorSupported &&
+                    isoRange != null && isoRange.lower > 0 &&
+                    shutterRange != null && shutterRange.lower > 0 &&
+                    camera2Control != null
+                onManualExposureSupport(manualExposureAvailable, isoRange?.lower ?: 100, isoRange?.upper ?: 800, shutterRange?.lower ?: 500_000L, shutterRange?.upper ?: 30_000_000_000L)
+                onManualFocusActionAvailable { enabled, requestedDistance ->
+                    if (!manualFocusAvailable || camera2Control == null) {
+                        onCaptureStatus("이 렌즈는 수동 초점을 지원하지 않습니다.")
+                    } else {
+                        val options = CaptureRequestOptions.Builder()
+                            .setCaptureRequestOption(
+                                CaptureRequest.CONTROL_AF_MODE,
+                                if (enabled) CaptureRequest.CONTROL_AF_MODE_OFF else CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+                            )
+                            .apply {
+                                if (enabled) setCaptureRequestOption(
+                                    CaptureRequest.LENS_FOCUS_DISTANCE,
+                                    ManualFocusOptions.normalizeDiopters(requestedDistance, minimumFocus)
+                                )
+                            }
+                            .build()
+                        val future = camera2Control.addCaptureRequestOptions(options)
+                        future.addListener({
+                            runCatching { future.get() }
+                                .onSuccess { onCaptureStatus(if (enabled) "수동 초점 적용 · ${"%.2f".format(requestedDistance)} D" else "자동 초점으로 전환했습니다.") }
+                                .onFailure { error -> onCaptureStatus("초점 설정 실패: ${error.localizedMessage ?: "카메라 오류"}") }
+                        }, mainExecutor)
+                    }
+                }
+                onManualExposureActionAvailable { enabled, requestedIso, requestedShutterNs ->
+                    if (!manualExposureAvailable || camera2Control == null) {
+                        onCaptureStatus("이 카메라는 수동 ISO·셔터를 지원하지 않습니다.")
+                    } else if (!enabled) {
+                        val future = camera2Control.clearCaptureRequestOptions()
+                        future.addListener({
+                            runCatching { future.get() }
+                                .onSuccess {
+                                    onRestoreManualFocus()
+                                    onRestoreWhiteBalance()
+                                    onCaptureStatus("자동 노출 모드로 전환했습니다.")
+                                }
+                                .onFailure { error -> onCaptureStatus("자동 노출 전환 실패: ${error.localizedMessage ?: "카메라 오류"}") }
+                        }, mainExecutor)
+                    } else {
+                        val safeIso = ManualExposureOptions.normalizeIso(requestedIso, isoRange!!.lower, isoRange.upper)
+                        val safeShutterNs = ManualExposureOptions.normalizeExposureTime(requestedShutterNs, shutterRange!!.lower, shutterRange.upper)
+                        val options = CaptureRequestOptions.Builder()
+                            .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                            .setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, safeIso)
+                            .setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, safeShutterNs)
+                            .build()
+                        val future = camera2Control.addCaptureRequestOptions(options)
+                        future.addListener({
+                            runCatching { future.get() }
+                                .onSuccess { onCaptureStatus("수동 노출 적용 · ISO $safeIso · ${"%.1f".format(safeShutterNs / 1_000_000.0)} ms") }
+                                .onFailure { error -> onCaptureStatus("수동 노출 적용 실패: ${error.localizedMessage ?: "카메라 오류"}") }
+                        }, mainExecutor)
+                    }
+                }
+                val awbNames = awbModes.toList().mapNotNull { mode ->
+                    when (mode) {
+                        CameraCharacteristics.CONTROL_AWB_MODE_AUTO -> "자동"
+                        CameraCharacteristics.CONTROL_AWB_MODE_INCANDESCENT -> "백열등"
+                        CameraCharacteristics.CONTROL_AWB_MODE_FLUORESCENT -> "형광등"
+                        CameraCharacteristics.CONTROL_AWB_MODE_WARM_FLUORESCENT -> "온백색 형광등"
+                        CameraCharacteristics.CONTROL_AWB_MODE_DAYLIGHT -> "주광"
+                        CameraCharacteristics.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT -> "흐림"
+                        CameraCharacteristics.CONTROL_AWB_MODE_TWILIGHT -> "황혼"
+                        CameraCharacteristics.CONTROL_AWB_MODE_SHADE -> "그늘"
+                        else -> null
+                    }
+                }.distinct()
+                val isoText = isoRange?.let { "ISO ${it.lower}–${it.upper}" } ?: "ISO 범위 미제공"
+                val shutterText = shutterRange?.let {
+                    "셔터 ${"%.2f".format(it.lower / 1_000_000.0)}–${"%.2f".format(it.upper / 1_000_000.0)} ms"
+                } ?: "셔터 범위 미제공"
+                val manualText = if (manualSensorSupported && isoRange != null && shutterRange != null) {
+                    "수동 ISO·셔터 지원"
+                } else {
+                    "수동 ISO·셔터 미지원 또는 제한"
+                }
+                val lowLightSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+                    boundCamera.cameraInfo.isLowLightBoostSupported()
+                onLowLightBoostSupport(lowLightSupported)
+                onCameraCapabilitySummary(
+                    (if (lensFacing == CameraSelector.LENS_FACING_FRONT) "전면 카메라 · " else "후면 카메라 · ") +
+                        (if (boundCamera.cameraInfo.hasFlashUnit()) "플래시 있음" else "플래시 없음") + "\n" +
+                        manualText + " · " + isoText + " · " + shutterText + "\n" +
+                        "화이트밸런스: " + awbNames.joinToString(" · ").ifBlank { "지원 모드 확인 불가" } + "\n" +
+                        "저조도 부스트: " + if (lowLightSupported) "지원" else "미지원"
+                )
+
+                val zoomState = boundCamera.cameraInfo.zoomState.value
+                val minZoom = (zoomState?.minZoomRatio ?: 1f).coerceAtLeast(0.1f)
+                val maxZoom = (zoomState?.maxZoomRatio ?: 1f).coerceAtLeast(minZoom)
+                val currentZoom = zoomState?.zoomRatio?.coerceIn(minZoom, maxZoom) ?: minZoom
+                onZoomInfo(currentZoom, minZoom, maxZoom)
+                onZoomActionAvailable { ratio ->
+                    val safeRatio = ratio.takeIf { it.isFinite() }?.coerceIn(minZoom, maxZoom) ?: minZoom
+                    boundCamera.cameraControl.setZoomRatio(safeRatio)
+                    onZoomInfo(safeRatio, minZoom, maxZoom)
+                }
+                val exposureRange = boundCamera.cameraInfo.exposureState.exposureCompensationRange
+                val currentExposure = boundCamera.cameraInfo.exposureState.exposureCompensationIndex
+                onExposureInfo(currentExposure, exposureRange.lower, exposureRange.upper)
+                onExposureActionAvailable { index ->
+                    val safeIndex = index.coerceIn(exposureRange.lower, exposureRange.upper)
+                    boundCamera.cameraControl.setExposureCompensationIndex(safeIndex)
+                    onExposureInfo(safeIndex, exposureRange.lower, exposureRange.upper)
+                }
+                onTorchInfo(false)
+                onLowLightBoostState(false)
+                onLowLightBoostActionAvailable { enabled ->
+                    if (!lowLightSupported) {
+                        onCaptureStatus("이 카메라는 저조도 부스트를 지원하지 않습니다.")
+                    } else {
+                        val requestId = ++lowLightRequestId
+                        fun applyBoost() {
+                            val future = boundCamera.cameraControl.enableLowLightBoostAsync(enabled)
+                            future.addListener({
+                                val result = runCatching { future.get() }
+                                if (!isDisposed && requestId == lowLightRequestId) {
+                                    result
+                                        .onSuccess {
+                                            onLowLightBoostState(enabled)
+                                            onCaptureStatus(if (enabled) "저조도 부스트 활성화 · 어두운 환경에서 미리보기 보조" else "저조도 부스트 해제")
+                                        }
+                                        .onFailure { error ->
+                                            onLowLightBoostState(false)
+                                            onCaptureStatus("저조도 부스트 적용 실패: ${error.localizedMessage ?: "기기 설정 충돌"}")
+                                        }
+                                }
+                            }, mainExecutor)
+                        }
+                        if (enabled && boundCamera.cameraInfo.hasFlashUnit()) {
+                            val torchOffFuture = boundCamera.cameraControl.enableTorch(false)
+                            torchOffFuture.addListener({
+                                val torchOffResult = runCatching { torchOffFuture.get() }
+                                if (!isDisposed && requestId == lowLightRequestId) {
+                                    torchOffResult
+                                        .onSuccess {
+                                            onTorchInfo(false)
+                                            applyBoost()
+                                        }
+                                        .onFailure { error ->
+                                            onCaptureStatus("플래시를 끄지 못해 저조도 부스트를 적용하지 못했습니다: ${error.localizedMessage ?: "카메라 오류"}")
+                                        }
+                                }
+                            }, mainExecutor)
+                        } else {
+                            applyBoost()
+                        }
+                    }
+                }
+                onTorchActionAvailable { enabled ->
+                    if (boundCamera.cameraInfo.hasFlashUnit()) {
+                        val future = boundCamera.cameraControl.enableTorch(enabled)
+                        future.addListener({
+                            runCatching { future.get() }
+                                .onSuccess {
+                                    if (!isDisposed) {
+                                        if (enabled) onLowLightBoostState(false)
+                                        onTorchInfo(enabled)
+                                    }
+                                }
+                                .onFailure { error ->
+                                    if (!isDisposed) {
+                                        onCaptureStatus("플래시 설정 실패: ${error.localizedMessage ?: "카메라 오류"}")
+                                    }
+                                }
+                        }, mainExecutor)
+                    }
+                }
+                var pinchInProgress = false
+                val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    override fun onScaleBegin(detector: ScaleGestureDetector): Boolean { pinchInProgress = true; return true }
+                    override fun onScale(detector: ScaleGestureDetector): Boolean {
+                        val zoom = boundCamera.cameraInfo.zoomState.value ?: return true
+                        val target = (zoom.zoomRatio * detector.scaleFactor).coerceIn(zoom.minZoomRatio, zoom.maxZoomRatio)
+                        boundCamera.cameraControl.setZoomRatio(target)
+                        return true
+                    }
+                    override fun onScaleEnd(detector: ScaleGestureDetector) { previewView.post { pinchInProgress = false } }
+                })
+                previewView.setOnTouchListener { _, event ->
+                    scaleDetector.onTouchEvent(event)
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_UP -> {
+                            if (!pinchInProgress && event.pointerCount == 1) {
+                                val point = previewView.meteringPointFactory.createPoint(event.x, event.y)
+                                boundCamera.cameraControl.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+                                onCaptureStatus("선택한 위치에 초점을 맞추는 중…")
+                                onFocusPoint(
+                                    (event.x / previewView.width.coerceAtLeast(1)).coerceIn(0f, 1f).toDouble(),
+                                    (event.y / previewView.height.coerceAtLeast(1)).coerceIn(0f, 1f).toDouble()
+                                )
+                            }
+                            true
+                        }
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> true
+                        else -> true
+                    }
+                }
+                onCaptureStatus((if (lensFacing == CameraSelector.LENS_FACING_FRONT) "전면" else "후면") + " 카메라 연결됨 · 얼굴/장면 분석 및 터치 초점 준비")
+                fun captureNow(remainingShots: Int, totalShots: Int) {
+                    val activeCapture = imageCapture
+                    if (activeCapture == null) {
+                        isCapturing = false
+                        onCaptureStatus("카메라가 아직 준비되지 않았습니다.")
+                        return
+                    }
+                    activeCapture.targetRotation = previewView.display?.rotation ?: Surface.ROTATION_0
+                    val completedShots = totalShots - remainingShots
+                    onCaptureStatus(if (totalShots > 1) "연속 촬영 중 · ${completedShots + 1}/$totalShots" else "사진 촬영 중…")
+                    saveCapture(activeCapture, context, mainExecutor,
+                        onSaved = { uri ->
+                            if (remainingShots > 1) {
+                                onCaptureStatus("연속 촬영 저장 중 · ${completedShots + 1}/$totalShots")
+                                captureNow(remainingShots - 1, totalShots)
+                            } else {
+                                isCapturing = false
+                                onCaptureStatus("저장 완료 · 사진 품질 분석 중…")
+                                onPhotoQualitySummary("저장된 사진을 기기 안에서 분석하고 있습니다.")
+                                onPhotoQualityLines(emptyList())
+                                analyzeSavedPhoto(uri, context, qualityExecutor, mainExecutor,
+                                    onResult = { result ->
+                                        onPhotoQualitySummary("종합 ${result.score}점 · 노출 ${result.exposureScore}점 · 명암 ${result.contrastScore}점 · 디테일 ${result.detailScore}점")
+                                        onPhotoQualityLines(result.suggestions)
+                                        onCaptureStatus(if (totalShots > 1) "${totalShots}장 저장 및 마지막 사진 분석 완료" else "저장 및 사진 품질 분석 완료 · 갤러리에서도 확인할 수 있습니다.")
+                                    },
+                                    onFailure = { message ->
+                                        onPhotoQualitySummary("사진은 저장됐지만 분석하지 못했습니다.")
+                                        onPhotoQualityLines(listOf(message))
+                                        onCaptureStatus("사진 저장 완료 · 품질 분석은 실패했습니다.")
+                                    }
+                                )
+                                Log.i(TAG, "Photo saved: $uri")
+                            }
+                        },
+                        onFailure = { message ->
+                            isCapturing = false
+                            onCaptureStatus("촬영 실패: $message")
+                            Log.e(TAG, "Capture failed: $message")
+                        }
+                    )
+                }
+                onCaptureActionAvailable { delaySeconds, requestedBurstCount ->
+                    if (isCapturing) {
+                        onCaptureStatus("카운트다운 또는 촬영이 이미 진행 중입니다.")
+                    } else {
+                        isCapturing = true
+                        val safeDelay = CaptureTimerOptions.normalize(delaySeconds)
+                        val burstCount = CaptureBurstOptions.normalize(requestedBurstCount)
+                        if (safeDelay == 0) {
+                            captureNow(burstCount, burstCount)
+                        } else {
+                            var remaining = safeDelay
+                            lateinit var tick: Runnable
+                            tick = Runnable {
+                                if (isDisposed) return@Runnable
+                                if (remaining <= 0) {
+                                    countdownRunnable = null
+                                    captureNow(burstCount, burstCount)
+                                } else {
+                                    onCaptureStatus("${remaining}초 후 ${burstCount}장 촬영")
+                                    remaining -= 1
+                                    timerHandler.postDelayed(tick, 1000L)
+                                }
+                            }
+                            countdownRunnable = tick
+                            timerHandler.post(tick)
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                onCaptureActionAvailable(null)
+                onZoomActionAvailable(null)
+                onExposureActionAvailable(null)
+                onManualExposureActionAvailable(null)
+                onManualFocusActionAvailable(null)
+                onWhiteBalanceActionAvailable(null)
+                onWhiteBalancePresets(emptyList())
+                onFocusPeakingPoints(emptyList())
+                onZebraMarks(emptyList())
+                onManualFocusSupport(false, 0f)
+                onManualExposureSupport(false, 100, 800, 500_000L, 30_000_000_000L)
+                onTorchActionAvailable(null)
+                onLowLightBoostActionAvailable(null)
+                onLowLightBoostSupport(false)
+                onLowLightBoostState(false)
+                onCaptureStatus("카메라 연결 실패: ${error.localizedMessage ?: "알 수 없는 오류"}")
+                Log.e(TAG, "Camera binding failed", error)
+            }
+        }
+        cameraProviderFuture.addListener(listener, mainExecutor)
+        onDispose {
+            isDisposed = true
+            countdownRunnable?.let(timerHandler::removeCallbacks)
+            countdownRunnable = null
+            isCapturing = false
+            onCaptureActionAvailable(null)
+            onZoomActionAvailable(null)
+            onExposureActionAvailable(null)
+            onManualExposureActionAvailable(null)
+            onManualFocusActionAvailable(null)
+            onWhiteBalanceActionAvailable(null)
+            onWhiteBalancePresets(emptyList())
+            onFocusPeakingPoints(emptyList())
+            onZebraMarks(emptyList())
+            onManualFocusSupport(false, 0f)
+            onManualExposureSupport(false, 100, 800, 500_000L, 30_000_000_000L)
+            onTorchActionAvailable(null)
+            onLowLightBoostActionAvailable(null)
+            onLowLightBoostSupport(false)
+            onLowLightBoostState(false)
+            previewView.setOnTouchListener(null)
+            imageAnalysis?.clearAnalyzer()
+            imageAnalysis = null
+            imageCapture = null
+            runCatching { boundProvider?.unbindAll() }
+            boundProvider = null
+            analysisExecutor.shutdown()
+            detector.close()
+            imageLabeler.close()
+            objectDetector.close()
+        }
+    }
+    val ratioParts = captureAspectRatio.split(":").mapNotNull { it.toIntOrNull() }
+    val selectedRatio = if (ratioParts.size == 2 && ratioParts.all { it > 0 }) ratioParts[0].toFloat() / ratioParts[1].toFloat() else 3f / 4f
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        val previewWidth = if (maxHeight * selectedRatio <= maxWidth) maxHeight * selectedRatio else maxWidth
+        val previewHeight = previewWidth / selectedRatio
+        AndroidView(factory = { previewView }, modifier = Modifier.width(previewWidth).height(previewHeight))
+    }
+}
+
+
+/**
+ * Samples the first (Y/luma) plane over the ImageProxy crop rectangle.
+ * Uses absolute ByteBuffer reads and long index arithmetic so padded row/pixel
+ * strides and non-zero buffer positions are handled without reading past limit.
+ */
+private fun sampleLumaGrid(proxy: ImageProxy, width: Int, height: Int): List<Int> {
+    if (width <= 0 || height <= 0) return emptyList()
+    val plane = proxy.planes.firstOrNull() ?: return emptyList()
+    if (plane.rowStride <= 0 || plane.pixelStride <= 0) return emptyList()
+    val crop = proxy.cropRect
+    if (crop.width() <= 0 || crop.height() <= 0) return emptyList()
+
+    val buffer = plane.buffer.duplicate()
+    val base = buffer.position().toLong()
+    val result = ArrayList<Int>(width * height)
+    for (row in 0 until height) {
+        val y = (crop.top + ((row + 0.5) * crop.height() / height).toInt())
+            .coerceIn(crop.top, crop.bottom - 1)
+        for (column in 0 until width) {
+            val x = (crop.left + ((column + 0.5) * crop.width() / width).toInt())
+                .coerceIn(crop.left, crop.right - 1)
+            val index = base + y.toLong() * plane.rowStride + x.toLong() * plane.pixelStride
+            if (index >= 0L && index < buffer.limit().toLong()) {
+                result.add(buffer.get(index.toInt()).toInt() and 0xFF)
+            }
+        }
+    }
+    return result
+}
+
+private fun saveCapture(
+    imageCapture: ImageCapture,
+    context: android.content.Context,
+    executor: Executor,
+    onSaved: (Uri) -> Unit,
+    onFailure: (String) -> Unit
+) {
+    val resolver = context.contentResolver
+    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "LUMA_$timestamp.jpg")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/LumaCameraAI")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+    }
+    val outputOptions = ImageCapture.OutputFileOptions.Builder(
+        resolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
+    ).build()
+    imageCapture.takePicture(outputOptions, executor, object : ImageCapture.OnImageSavedCallback {
+        override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+            val uri = output.savedUri
+            if (uri == null) {
+                onFailure("저장된 사진 위치를 확인할 수 없습니다.")
+                return
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                runCatching { resolver.update(uri, ready, null, null) }
+            }
+            onSaved(uri)
+        }
+        override fun onError(exception: ImageCaptureException) {
+            onFailure(exception.localizedMessage ?: "사진을 저장하지 못했습니다.")
+        }
+    })
+}
+
+private fun analyzeSavedPhoto(
+    uri: Uri,
+    context: android.content.Context,
+    worker: java.util.concurrent.ExecutorService,
+    mainExecutor: Executor,
+    onResult: (com.luma.camera.analysis.PhotoQualityResult) -> Unit,
+    onFailure: (String) -> Unit
+) {
+    worker.execute {
+        try {
+            val resolver = context.contentResolver
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                ?: throw IllegalStateException("저장된 사진을 열 수 없습니다.")
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > 128 || bounds.outHeight / sampleSize > 128) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                ?: throw IllegalStateException("사진 미리보기를 생성할 수 없습니다.")
+            val sample = Bitmap.createScaledBitmap(decoded, 64, 64, true)
+            if (sample !== decoded) decoded.recycle()
+            try {
+                val pixels = IntArray(64 * 64)
+                sample.getPixels(pixels, 0, 64, 0, 0, 64, 64)
+                val grayscale = pixels.map { color ->
+                    val red = (color shr 16) and 0xFF
+                    val green = (color shr 8) and 0xFF
+                    val blue = color and 0xFF
+                    (red * 299 + green * 587 + blue * 114) / 1000
+                }
+                val result = PhotoQualityAnalyzer.analyze(PhotoQualityInput(64, 64, grayscale))
+                mainExecutor.execute { onResult(result) }
+            } finally {
+                sample.recycle()
+            }
+        } catch (error: Exception) {
+            val message = error.localizedMessage ?: "알 수 없는 분석 오류"
+            mainExecutor.execute { onFailure(message) }
+        }
+    }
+}
+
+private fun WhiteBalancePreset.toCamera2Mode(): Int = when (this) {
+    WhiteBalancePreset.AUTO -> CameraCharacteristics.CONTROL_AWB_MODE_AUTO
+    WhiteBalancePreset.INCANDESCENT -> CameraCharacteristics.CONTROL_AWB_MODE_INCANDESCENT
+    WhiteBalancePreset.FLUORESCENT -> CameraCharacteristics.CONTROL_AWB_MODE_FLUORESCENT
+    WhiteBalancePreset.WARM_FLUORESCENT -> CameraCharacteristics.CONTROL_AWB_MODE_WARM_FLUORESCENT
+    WhiteBalancePreset.DAYLIGHT -> CameraCharacteristics.CONTROL_AWB_MODE_DAYLIGHT
+    WhiteBalancePreset.CLOUDY_DAYLIGHT -> CameraCharacteristics.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT
+    WhiteBalancePreset.TWILIGHT -> CameraCharacteristics.CONTROL_AWB_MODE_TWILIGHT
+    WhiteBalancePreset.SHADE -> CameraCharacteristics.CONTROL_AWB_MODE_SHADE
+}
+
+
+private fun captureAspectRatioValue(value: String): Double {
+    val parts = value.split(":").mapNotNull { it.toDoubleOrNull() }
+    return if (parts.size == 2 && parts.all { it.isFinite() && it > 0.0 }) {
+        parts[0] / parts[1]
+    } else 0.75
+}
+}{lighting.condition} · ${'
+                                }
+                            }
+                            if (currentFocusPeakingEnabled && meterNow - lastFocusPeakingTimestamp >= 250L) {
+                                lastFocusPeakingTimestamp = meterNow
+                                val width = 40
+                                val height = 30
+                                val samples = sampleLumaGrid(proxy, width, height)
+                                if (samples.size == width * height) {
+                                    val points = FocusPeakingAnalyzer.analyze(
+                                        samples = samples,
+                                        width = width,
+                                        height = height,
+                                        threshold = 48,
+                                        rotationDegrees = proxy.imageInfo.rotationDegrees,
+                                        mirrorHorizontally = lensFacing == CameraSelector.LENS_FACING_FRONT,
+                                        maxPoints = 420
+                                    )
+                                    mainExecutor.execute { if (!isDisposed && currentFocusPeakingEnabled) onFocusPeakingPoints(points) }
+                                }
+                            }
+
+                            if (currentZebraExposureEnabled && meterNow - lastZebraTimestamp >= 300L) {
+                                lastZebraTimestamp = meterNow
+                                val width = 32
+                                val height = 24
+                                val samples = sampleLumaGrid(proxy, width, height)
+                                if (samples.size == width * height) {
+                                    val marks = ZebraExposureAnalyzer.analyze(
+                                        samples = samples,
+                                        width = width,
+                                        height = height,
+                                        threshold = 245,
+                                        rotationDegrees = proxy.imageInfo.rotationDegrees,
+                                        mirrorHorizontally = lensFacing == CameraSelector.LENS_FACING_FRONT,
+                                        maxMarks = 360
+                                    )
+                                    mainExecutor.execute { if (!isDisposed && currentZebraExposureEnabled) onZebraMarks(marks) }
+                                }
+                            }
+                            val portraitMode = currentShootingIntent == ShootingIntent.PORTRAIT
+                            val faceTask = if (portraitMode) detector.process(input) else Tasks.forResult(emptyList<com.google.mlkit.vision.face.Face>())
+                            val now = SystemClock.elapsedRealtime()
+                            val shouldLabelScene = now - lastSceneLabelTimestamp >= 1_000L
+                            val labelTask = if (shouldLabelScene) {
+                                lastSceneLabelTimestamp = now
+                                imageLabeler.process(input)
+                            } else {
+                                Tasks.forResult(emptyList<ImageLabel>())
+                            }
+                            val shouldDetectObjects = !portraitMode && now - lastObjectDetectionTimestamp >= 500L
+                            val objectTask = if (shouldDetectObjects) {
+                                lastObjectDetectionTimestamp = now
+                                objectDetector.process(input)
+                            } else {
+                                Tasks.forResult(emptyList<com.google.mlkit.vision.objects.DetectedObject>())
+                            }
+                            Tasks.whenAllComplete(faceTask, labelTask, objectTask).addOnCompleteListener(mainExecutor) {
+                                if (!isDisposed) {
+                                    if (portraitMode && faceTask.isSuccessful) {
+                                        val face = faceTask.result.maxByOrNull { it.boundingBox.width().toLong() * it.boundingBox.height().toLong() }
+                                        if (face == null) {
+                                            onFaceLost()
+                                        } else {
+                                            val bounds = face.boundingBox
+                                            val rotation = proxy.imageInfo.rotationDegrees
+                                            val rotatedWidth = if (rotation == 90 || rotation == 270) mediaImage.height else mediaImage.width
+                                            val rotatedHeight = if (rotation == 90 || rotation == 270) mediaImage.width else mediaImage.height
+                                            val width = rotatedWidth.toDouble().coerceAtLeast(1.0)
+                                            val height = rotatedHeight.toDouble().coerceAtLeast(1.0)
+                                            val rawLeft = (bounds.left / width).coerceIn(0.0, 1.0)
+                                            val rawRight = (bounds.right / width).coerceIn(0.0, 1.0)
+                                            val left = if (lensFacing == CameraSelector.LENS_FACING_FRONT) 1.0 - rawRight else rawLeft
+                                            val right = if (lensFacing == CameraSelector.LENS_FACING_FRONT) 1.0 - rawLeft else rawRight
+                                            val centerX = (left + right) / 2.0
+                                            val top = (bounds.top / height).coerceIn(0.0, 1.0)
+                                            val bottom = (bounds.bottom / height).coerceIn(0.0, 1.0)
+                                            val centerY = (top + bottom) / 2.0
+                                            val area = ((right - left) * (bottom - top)).coerceIn(0.0, 1.0)
+                                            onFaceDetected(centerX, centerY, area, left, top, right, bottom, width / height)
+                                        }
+                                    } else if (portraitMode) {
+                                        Log.w(TAG, "On-device face detection failed", faceTask.exception)
+                                    }
+                                    if (shouldLabelScene) {
+                                        if (labelTask.isSuccessful) {
+                                            onSceneLabels(labelTask.result.map { SceneLabelInput(it.text, it.confidence.toDouble()) })
+                                        } else {
+                                            Log.w(TAG, "On-device scene labeling failed", labelTask.exception)
+                                        }
+                                    }
+                                    if (shouldDetectObjects) {
+                                        if (objectTask.isSuccessful) {
+                                            val rotation = proxy.imageInfo.rotationDegrees
+                                            val rotatedWidth = if (rotation == 90 || rotation == 270) mediaImage.height else mediaImage.width
+                                            val rotatedHeight = if (rotation == 90 || rotation == 270) mediaImage.width else mediaImage.height
+                                            val frameWidth = rotatedWidth.toDouble().coerceAtLeast(1.0)
+                                            val frameHeight = rotatedHeight.toDouble().coerceAtLeast(1.0)
+                                            val subjects = objectTask.result.mapNotNull { detected ->
+                                                val bounds = detected.boundingBox
+                                                val rawLeft = (bounds.left / frameWidth).coerceIn(0.0, 1.0)
+                                                val rawRight = (bounds.right / frameWidth).coerceIn(0.0, 1.0)
+                                                val left = if (lensFacing == CameraSelector.LENS_FACING_FRONT) 1.0 - rawRight else rawLeft
+                                                val right = if (lensFacing == CameraSelector.LENS_FACING_FRONT) 1.0 - rawLeft else rawRight
+                                                val bestLabel = detected.labels.maxByOrNull { it.confidence }
+                                                DetectedSubjectInput(
+                                                    left = left,
+                                                    top = (bounds.top / frameHeight).coerceIn(0.0, 1.0),
+                                                    right = right,
+                                                    bottom = (bounds.bottom / frameHeight).coerceIn(0.0, 1.0),
+                                                    label = bestLabel?.text,
+                                                    confidence = bestLabel?.confidence?.toDouble() ?: 0.65
+                                                )
+                                            }
+                                            onDetectedSubjects(subjects, frameWidth / frameHeight)
+                                        } else {
+                                            Log.w(TAG, "On-device object detection failed", objectTask.exception)
+                                        }
+                                    }
+                                }
+                                analysisBusy.set(false)
+                                proxy.close()
+                            }
+                        } catch (error: Exception) {
+                            analysisBusy.set(false)
+                            proxy.close()
+                            Log.w(TAG, "Camera frame analysis failed", error)
+                        }
+                    }
+                }
+
+                provider.unbindAll()
+                val cameraSelector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
+                if (!provider.hasCamera(cameraSelector)) {
+                    throw IllegalStateException(if (lensFacing == CameraSelector.LENS_FACING_FRONT) "전면 카메라를 찾을 수 없습니다." else "후면 카메라를 찾을 수 없습니다.")
+                }
+                val boundCamera = provider.bindToLifecycle(
+                    lifecycleOwner, cameraSelector, preview, capture, analysis
+                )
+                imageCapture = capture
+
+                // Read Camera2 characteristics for the active rear camera. This is inspection only.
+                val camera2Info = Camera2CameraInfo.from(boundCamera.cameraInfo)
+                val isoRange = camera2Info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+                val shutterRange = camera2Info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+                val awbModes = camera2Info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)
+                    ?: intArrayOf(CameraCharacteristics.CONTROL_AWB_MODE_AUTO)
+                val capabilities = camera2Info.getCameraCharacteristic(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+                    ?: intArrayOf()
+                val manualSensorSupported = capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR)
+                val minimumFocus = camera2Info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
+                val camera2Control = runCatching { Camera2CameraControl.from(boundCamera.cameraControl) }.getOrNull()
+                val supportedWhiteBalancePresets = awbModes.toList().mapNotNull { mode ->
+                    when (mode) {
+                        CameraCharacteristics.CONTROL_AWB_MODE_AUTO -> WhiteBalancePreset.AUTO
+                        CameraCharacteristics.CONTROL_AWB_MODE_INCANDESCENT -> WhiteBalancePreset.INCANDESCENT
+                        CameraCharacteristics.CONTROL_AWB_MODE_FLUORESCENT -> WhiteBalancePreset.FLUORESCENT
+                        CameraCharacteristics.CONTROL_AWB_MODE_WARM_FLUORESCENT -> WhiteBalancePreset.WARM_FLUORESCENT
+                        CameraCharacteristics.CONTROL_AWB_MODE_DAYLIGHT -> WhiteBalancePreset.DAYLIGHT
+                        CameraCharacteristics.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT -> WhiteBalancePreset.CLOUDY_DAYLIGHT
+                        CameraCharacteristics.CONTROL_AWB_MODE_TWILIGHT -> WhiteBalancePreset.TWILIGHT
+                        CameraCharacteristics.CONTROL_AWB_MODE_SHADE -> WhiteBalancePreset.SHADE
+                        else -> null
+                    }
+                }.distinct()
+                onWhiteBalanceActionAvailable { preset ->
+                    if (preset !in supportedWhiteBalancePresets || camera2Control == null) {
+                        onCaptureStatus("선택한 화이트밸런스 모드를 지원하지 않습니다.")
+                    } else {
+                        val options = CaptureRequestOptions.Builder()
+                            .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, preset.toCamera2Mode())
+                            .build()
+                        val future = camera2Control.addCaptureRequestOptions(options)
+                        future.addListener({
+                            runCatching { future.get() }
+                                .onSuccess { onCaptureStatus("화이트밸런스 적용 · ${preset.label}") }
+                                .onFailure { error -> onCaptureStatus("화이트밸런스 적용 실패: ${error.localizedMessage ?: "카메라 오류"}") }
+                        }, mainExecutor)
+                    }
+                }
+                onWhiteBalancePresets(supportedWhiteBalancePresets)
+                val manualFocusAvailable = manualSensorSupported && minimumFocus.isFinite() && minimumFocus > 0f && camera2Control != null
+                onManualFocusSupport(manualFocusAvailable, if (manualFocusAvailable) minimumFocus else 0f)
+                val manualExposureAvailable = manualSensorSupported &&
+                    isoRange != null && isoRange.lower > 0 &&
+                    shutterRange != null && shutterRange.lower > 0 &&
+                    camera2Control != null
+                onManualExposureSupport(manualExposureAvailable, isoRange?.lower ?: 100, isoRange?.upper ?: 800, shutterRange?.lower ?: 500_000L, shutterRange?.upper ?: 30_000_000_000L)
+                onManualFocusActionAvailable { enabled, requestedDistance ->
+                    if (!manualFocusAvailable || camera2Control == null) {
+                        onCaptureStatus("이 렌즈는 수동 초점을 지원하지 않습니다.")
+                    } else {
+                        val options = CaptureRequestOptions.Builder()
+                            .setCaptureRequestOption(
+                                CaptureRequest.CONTROL_AF_MODE,
+                                if (enabled) CaptureRequest.CONTROL_AF_MODE_OFF else CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+                            )
+                            .apply {
+                                if (enabled) setCaptureRequestOption(
+                                    CaptureRequest.LENS_FOCUS_DISTANCE,
+                                    ManualFocusOptions.normalizeDiopters(requestedDistance, minimumFocus)
+                                )
+                            }
+                            .build()
+                        val future = camera2Control.addCaptureRequestOptions(options)
+                        future.addListener({
+                            runCatching { future.get() }
+                                .onSuccess { onCaptureStatus(if (enabled) "수동 초점 적용 · ${"%.2f".format(requestedDistance)} D" else "자동 초점으로 전환했습니다.") }
+                                .onFailure { error -> onCaptureStatus("초점 설정 실패: ${error.localizedMessage ?: "카메라 오류"}") }
+                        }, mainExecutor)
+                    }
+                }
+                onManualExposureActionAvailable { enabled, requestedIso, requestedShutterNs ->
+                    if (!manualExposureAvailable || camera2Control == null) {
+                        onCaptureStatus("이 카메라는 수동 ISO·셔터를 지원하지 않습니다.")
+                    } else if (!enabled) {
+                        val future = camera2Control.clearCaptureRequestOptions()
+                        future.addListener({
+                            runCatching { future.get() }
+                                .onSuccess {
+                                    onRestoreManualFocus()
+                                    onRestoreWhiteBalance()
+                                    onCaptureStatus("자동 노출 모드로 전환했습니다.")
+                                }
+                                .onFailure { error -> onCaptureStatus("자동 노출 전환 실패: ${error.localizedMessage ?: "카메라 오류"}") }
+                        }, mainExecutor)
+                    } else {
+                        val safeIso = ManualExposureOptions.normalizeIso(requestedIso, isoRange!!.lower, isoRange.upper)
+                        val safeShutterNs = ManualExposureOptions.normalizeExposureTime(requestedShutterNs, shutterRange!!.lower, shutterRange.upper)
+                        val options = CaptureRequestOptions.Builder()
+                            .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                            .setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, safeIso)
+                            .setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, safeShutterNs)
+                            .build()
+                        val future = camera2Control.addCaptureRequestOptions(options)
+                        future.addListener({
+                            runCatching { future.get() }
+                                .onSuccess { onCaptureStatus("수동 노출 적용 · ISO $safeIso · ${"%.1f".format(safeShutterNs / 1_000_000.0)} ms") }
+                                .onFailure { error -> onCaptureStatus("수동 노출 적용 실패: ${error.localizedMessage ?: "카메라 오류"}") }
+                        }, mainExecutor)
+                    }
+                }
+                val awbNames = awbModes.toList().mapNotNull { mode ->
+                    when (mode) {
+                        CameraCharacteristics.CONTROL_AWB_MODE_AUTO -> "자동"
+                        CameraCharacteristics.CONTROL_AWB_MODE_INCANDESCENT -> "백열등"
+                        CameraCharacteristics.CONTROL_AWB_MODE_FLUORESCENT -> "형광등"
+                        CameraCharacteristics.CONTROL_AWB_MODE_WARM_FLUORESCENT -> "온백색 형광등"
+                        CameraCharacteristics.CONTROL_AWB_MODE_DAYLIGHT -> "주광"
+                        CameraCharacteristics.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT -> "흐림"
+                        CameraCharacteristics.CONTROL_AWB_MODE_TWILIGHT -> "황혼"
+                        CameraCharacteristics.CONTROL_AWB_MODE_SHADE -> "그늘"
+                        else -> null
+                    }
+                }.distinct()
+                val isoText = isoRange?.let { "ISO ${it.lower}–${it.upper}" } ?: "ISO 범위 미제공"
+                val shutterText = shutterRange?.let {
+                    "셔터 ${"%.2f".format(it.lower / 1_000_000.0)}–${"%.2f".format(it.upper / 1_000_000.0)} ms"
+                } ?: "셔터 범위 미제공"
+                val manualText = if (manualSensorSupported && isoRange != null && shutterRange != null) {
+                    "수동 ISO·셔터 지원"
+                } else {
+                    "수동 ISO·셔터 미지원 또는 제한"
+                }
+                val lowLightSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+                    boundCamera.cameraInfo.isLowLightBoostSupported()
+                onLowLightBoostSupport(lowLightSupported)
+                onCameraCapabilitySummary(
+                    (if (lensFacing == CameraSelector.LENS_FACING_FRONT) "전면 카메라 · " else "후면 카메라 · ") +
+                        (if (boundCamera.cameraInfo.hasFlashUnit()) "플래시 있음" else "플래시 없음") + "\n" +
+                        manualText + " · " + isoText + " · " + shutterText + "\n" +
+                        "화이트밸런스: " + awbNames.joinToString(" · ").ifBlank { "지원 모드 확인 불가" } + "\n" +
+                        "저조도 부스트: " + if (lowLightSupported) "지원" else "미지원"
+                )
+
+                val zoomState = boundCamera.cameraInfo.zoomState.value
+                val minZoom = (zoomState?.minZoomRatio ?: 1f).coerceAtLeast(0.1f)
+                val maxZoom = (zoomState?.maxZoomRatio ?: 1f).coerceAtLeast(minZoom)
+                val currentZoom = zoomState?.zoomRatio?.coerceIn(minZoom, maxZoom) ?: minZoom
+                onZoomInfo(currentZoom, minZoom, maxZoom)
+                onZoomActionAvailable { ratio ->
+                    val safeRatio = ratio.takeIf { it.isFinite() }?.coerceIn(minZoom, maxZoom) ?: minZoom
+                    boundCamera.cameraControl.setZoomRatio(safeRatio)
+                    onZoomInfo(safeRatio, minZoom, maxZoom)
+                }
+                val exposureRange = boundCamera.cameraInfo.exposureState.exposureCompensationRange
+                val currentExposure = boundCamera.cameraInfo.exposureState.exposureCompensationIndex
+                onExposureInfo(currentExposure, exposureRange.lower, exposureRange.upper)
+                onExposureActionAvailable { index ->
+                    val safeIndex = index.coerceIn(exposureRange.lower, exposureRange.upper)
+                    boundCamera.cameraControl.setExposureCompensationIndex(safeIndex)
+                    onExposureInfo(safeIndex, exposureRange.lower, exposureRange.upper)
+                }
+                onTorchInfo(false)
+                onLowLightBoostState(false)
+                onLowLightBoostActionAvailable { enabled ->
+                    if (!lowLightSupported) {
+                        onCaptureStatus("이 카메라는 저조도 부스트를 지원하지 않습니다.")
+                    } else {
+                        val requestId = ++lowLightRequestId
+                        fun applyBoost() {
+                            val future = boundCamera.cameraControl.enableLowLightBoostAsync(enabled)
+                            future.addListener({
+                                val result = runCatching { future.get() }
+                                if (!isDisposed && requestId == lowLightRequestId) {
+                                    result
+                                        .onSuccess {
+                                            onLowLightBoostState(enabled)
+                                            onCaptureStatus(if (enabled) "저조도 부스트 활성화 · 어두운 환경에서 미리보기 보조" else "저조도 부스트 해제")
+                                        }
+                                        .onFailure { error ->
+                                            onLowLightBoostState(false)
+                                            onCaptureStatus("저조도 부스트 적용 실패: ${error.localizedMessage ?: "기기 설정 충돌"}")
+                                        }
+                                }
+                            }, mainExecutor)
+                        }
+                        if (enabled && boundCamera.cameraInfo.hasFlashUnit()) {
+                            val torchOffFuture = boundCamera.cameraControl.enableTorch(false)
+                            torchOffFuture.addListener({
+                                val torchOffResult = runCatching { torchOffFuture.get() }
+                                if (!isDisposed && requestId == lowLightRequestId) {
+                                    torchOffResult
+                                        .onSuccess {
+                                            onTorchInfo(false)
+                                            applyBoost()
+                                        }
+                                        .onFailure { error ->
+                                            onCaptureStatus("플래시를 끄지 못해 저조도 부스트를 적용하지 못했습니다: ${error.localizedMessage ?: "카메라 오류"}")
+                                        }
+                                }
+                            }, mainExecutor)
+                        } else {
+                            applyBoost()
+                        }
+                    }
+                }
+                onTorchActionAvailable { enabled ->
+                    if (boundCamera.cameraInfo.hasFlashUnit()) {
+                        val future = boundCamera.cameraControl.enableTorch(enabled)
+                        future.addListener({
+                            runCatching { future.get() }
+                                .onSuccess {
+                                    if (!isDisposed) {
+                                        if (enabled) onLowLightBoostState(false)
+                                        onTorchInfo(enabled)
+                                    }
+                                }
+                                .onFailure { error ->
+                                    if (!isDisposed) {
+                                        onCaptureStatus("플래시 설정 실패: ${error.localizedMessage ?: "카메라 오류"}")
+                                    }
+                                }
+                        }, mainExecutor)
+                    }
+                }
+                var pinchInProgress = false
+                val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    override fun onScaleBegin(detector: ScaleGestureDetector): Boolean { pinchInProgress = true; return true }
+                    override fun onScale(detector: ScaleGestureDetector): Boolean {
+                        val zoom = boundCamera.cameraInfo.zoomState.value ?: return true
+                        val target = (zoom.zoomRatio * detector.scaleFactor).coerceIn(zoom.minZoomRatio, zoom.maxZoomRatio)
+                        boundCamera.cameraControl.setZoomRatio(target)
+                        return true
+                    }
+                    override fun onScaleEnd(detector: ScaleGestureDetector) { previewView.post { pinchInProgress = false } }
+                })
+                previewView.setOnTouchListener { _, event ->
+                    scaleDetector.onTouchEvent(event)
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_UP -> {
+                            if (!pinchInProgress && event.pointerCount == 1) {
+                                val point = previewView.meteringPointFactory.createPoint(event.x, event.y)
+                                boundCamera.cameraControl.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+                                onCaptureStatus("선택한 위치에 초점을 맞추는 중…")
+                                onFocusPoint(
+                                    (event.x / previewView.width.coerceAtLeast(1)).coerceIn(0f, 1f).toDouble(),
+                                    (event.y / previewView.height.coerceAtLeast(1)).coerceIn(0f, 1f).toDouble()
+                                )
+                            }
+                            true
+                        }
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> true
+                        else -> true
+                    }
+                }
+                onCaptureStatus((if (lensFacing == CameraSelector.LENS_FACING_FRONT) "전면" else "후면") + " 카메라 연결됨 · 얼굴/장면 분석 및 터치 초점 준비")
+                fun captureNow(remainingShots: Int, totalShots: Int) {
+                    val activeCapture = imageCapture
+                    if (activeCapture == null) {
+                        isCapturing = false
+                        onCaptureStatus("카메라가 아직 준비되지 않았습니다.")
+                        return
+                    }
+                    activeCapture.targetRotation = previewView.display?.rotation ?: Surface.ROTATION_0
+                    val completedShots = totalShots - remainingShots
+                    onCaptureStatus(if (totalShots > 1) "연속 촬영 중 · ${completedShots + 1}/$totalShots" else "사진 촬영 중…")
+                    saveCapture(activeCapture, context, mainExecutor,
+                        onSaved = { uri ->
+                            if (remainingShots > 1) {
+                                onCaptureStatus("연속 촬영 저장 중 · ${completedShots + 1}/$totalShots")
+                                captureNow(remainingShots - 1, totalShots)
+                            } else {
+                                isCapturing = false
+                                onCaptureStatus("저장 완료 · 사진 품질 분석 중…")
+                                onPhotoQualitySummary("저장된 사진을 기기 안에서 분석하고 있습니다.")
+                                onPhotoQualityLines(emptyList())
+                                analyzeSavedPhoto(uri, context, qualityExecutor, mainExecutor,
+                                    onResult = { result ->
+                                        onPhotoQualitySummary("종합 ${result.score}점 · 노출 ${result.exposureScore}점 · 명암 ${result.contrastScore}점 · 디테일 ${result.detailScore}점")
+                                        onPhotoQualityLines(result.suggestions)
+                                        onCaptureStatus(if (totalShots > 1) "${totalShots}장 저장 및 마지막 사진 분석 완료" else "저장 및 사진 품질 분석 완료 · 갤러리에서도 확인할 수 있습니다.")
+                                    },
+                                    onFailure = { message ->
+                                        onPhotoQualitySummary("사진은 저장됐지만 분석하지 못했습니다.")
+                                        onPhotoQualityLines(listOf(message))
+                                        onCaptureStatus("사진 저장 완료 · 품질 분석은 실패했습니다.")
+                                    }
+                                )
+                                Log.i(TAG, "Photo saved: $uri")
+                            }
+                        },
+                        onFailure = { message ->
+                            isCapturing = false
+                            onCaptureStatus("촬영 실패: $message")
+                            Log.e(TAG, "Capture failed: $message")
+                        }
+                    )
+                }
+                onCaptureActionAvailable { delaySeconds, requestedBurstCount ->
+                    if (isCapturing) {
+                        onCaptureStatus("카운트다운 또는 촬영이 이미 진행 중입니다.")
+                    } else {
+                        isCapturing = true
+                        val safeDelay = CaptureTimerOptions.normalize(delaySeconds)
+                        val burstCount = CaptureBurstOptions.normalize(requestedBurstCount)
+                        if (safeDelay == 0) {
+                            captureNow(burstCount, burstCount)
+                        } else {
+                            var remaining = safeDelay
+                            lateinit var tick: Runnable
+                            tick = Runnable {
+                                if (isDisposed) return@Runnable
+                                if (remaining <= 0) {
+                                    countdownRunnable = null
+                                    captureNow(burstCount, burstCount)
+                                } else {
+                                    onCaptureStatus("${remaining}초 후 ${burstCount}장 촬영")
+                                    remaining -= 1
+                                    timerHandler.postDelayed(tick, 1000L)
+                                }
+                            }
+                            countdownRunnable = tick
+                            timerHandler.post(tick)
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                onCaptureActionAvailable(null)
+                onZoomActionAvailable(null)
+                onExposureActionAvailable(null)
+                onManualExposureActionAvailable(null)
+                onManualFocusActionAvailable(null)
+                onWhiteBalanceActionAvailable(null)
+                onWhiteBalancePresets(emptyList())
+                onFocusPeakingPoints(emptyList())
+                onZebraMarks(emptyList())
+                onManualFocusSupport(false, 0f)
+                onManualExposureSupport(false, 100, 800, 500_000L, 30_000_000_000L)
+                onTorchActionAvailable(null)
+                onLowLightBoostActionAvailable(null)
+                onLowLightBoostSupport(false)
+                onLowLightBoostState(false)
+                onCaptureStatus("카메라 연결 실패: ${error.localizedMessage ?: "알 수 없는 오류"}")
+                Log.e(TAG, "Camera binding failed", error)
+            }
+        }
+        cameraProviderFuture.addListener(listener, mainExecutor)
+        onDispose {
+            isDisposed = true
+            countdownRunnable?.let(timerHandler::removeCallbacks)
+            countdownRunnable = null
+            isCapturing = false
+            onCaptureActionAvailable(null)
+            onZoomActionAvailable(null)
+            onExposureActionAvailable(null)
+            onManualExposureActionAvailable(null)
+            onManualFocusActionAvailable(null)
+            onWhiteBalanceActionAvailable(null)
+            onWhiteBalancePresets(emptyList())
+            onFocusPeakingPoints(emptyList())
+            onZebraMarks(emptyList())
+            onManualFocusSupport(false, 0f)
+            onManualExposureSupport(false, 100, 800, 500_000L, 30_000_000_000L)
+            onTorchActionAvailable(null)
+            onLowLightBoostActionAvailable(null)
+            onLowLightBoostSupport(false)
+            onLowLightBoostState(false)
+            previewView.setOnTouchListener(null)
+            imageAnalysis?.clearAnalyzer()
+            imageAnalysis = null
+            imageCapture = null
+            runCatching { boundProvider?.unbindAll() }
+            boundProvider = null
+            analysisExecutor.shutdown()
+            detector.close()
+            imageLabeler.close()
+            objectDetector.close()
+        }
+    }
+    val ratioParts = captureAspectRatio.split(":").mapNotNull { it.toIntOrNull() }
+    val selectedRatio = if (ratioParts.size == 2 && ratioParts.all { it > 0 }) ratioParts[0].toFloat() / ratioParts[1].toFloat() else 3f / 4f
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        val previewWidth = if (maxHeight * selectedRatio <= maxWidth) maxHeight * selectedRatio else maxWidth
+        val previewHeight = previewWidth / selectedRatio
+        AndroidView(factory = { previewView }, modifier = Modifier.width(previewWidth).height(previewHeight))
+    }
+}
+
+
+/**
+ * Samples the first (Y/luma) plane over the ImageProxy crop rectangle.
+ * Uses absolute ByteBuffer reads and long index arithmetic so padded row/pixel
+ * strides and non-zero buffer positions are handled without reading past limit.
+ */
+private fun sampleLumaGrid(proxy: ImageProxy, width: Int, height: Int): List<Int> {
+    if (width <= 0 || height <= 0) return emptyList()
+    val plane = proxy.planes.firstOrNull() ?: return emptyList()
+    if (plane.rowStride <= 0 || plane.pixelStride <= 0) return emptyList()
+    val crop = proxy.cropRect
+    if (crop.width() <= 0 || crop.height() <= 0) return emptyList()
+
+    val buffer = plane.buffer.duplicate()
+    val base = buffer.position().toLong()
+    val result = ArrayList<Int>(width * height)
+    for (row in 0 until height) {
+        val y = (crop.top + ((row + 0.5) * crop.height() / height).toInt())
+            .coerceIn(crop.top, crop.bottom - 1)
+        for (column in 0 until width) {
+            val x = (crop.left + ((column + 0.5) * crop.width() / width).toInt())
+                .coerceIn(crop.left, crop.right - 1)
+            val index = base + y.toLong() * plane.rowStride + x.toLong() * plane.pixelStride
+            if (index >= 0L && index < buffer.limit().toLong()) {
+                result.add(buffer.get(index.toInt()).toInt() and 0xFF)
+            }
+        }
+    }
+    return result
+}
+
+private fun saveCapture(
+    imageCapture: ImageCapture,
+    context: android.content.Context,
+    executor: Executor,
+    onSaved: (Uri) -> Unit,
+    onFailure: (String) -> Unit
+) {
+    val resolver = context.contentResolver
+    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "LUMA_$timestamp.jpg")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/LumaCameraAI")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+    }
+    val outputOptions = ImageCapture.OutputFileOptions.Builder(
+        resolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
+    ).build()
+    imageCapture.takePicture(outputOptions, executor, object : ImageCapture.OnImageSavedCallback {
+        override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+            val uri = output.savedUri
+            if (uri == null) {
+                onFailure("저장된 사진 위치를 확인할 수 없습니다.")
+                return
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                runCatching { resolver.update(uri, ready, null, null) }
+            }
+            onSaved(uri)
+        }
+        override fun onError(exception: ImageCaptureException) {
+            onFailure(exception.localizedMessage ?: "사진을 저장하지 못했습니다.")
+        }
+    })
+}
+
+private fun analyzeSavedPhoto(
+    uri: Uri,
+    context: android.content.Context,
+    worker: java.util.concurrent.ExecutorService,
+    mainExecutor: Executor,
+    onResult: (com.luma.camera.analysis.PhotoQualityResult) -> Unit,
+    onFailure: (String) -> Unit
+) {
+    worker.execute {
+        try {
+            val resolver = context.contentResolver
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                ?: throw IllegalStateException("저장된 사진을 열 수 없습니다.")
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > 128 || bounds.outHeight / sampleSize > 128) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                ?: throw IllegalStateException("사진 미리보기를 생성할 수 없습니다.")
+            val sample = Bitmap.createScaledBitmap(decoded, 64, 64, true)
+            if (sample !== decoded) decoded.recycle()
+            try {
+                val pixels = IntArray(64 * 64)
+                sample.getPixels(pixels, 0, 64, 0, 0, 64, 64)
+                val grayscale = pixels.map { color ->
+                    val red = (color shr 16) and 0xFF
+                    val green = (color shr 8) and 0xFF
+                    val blue = color and 0xFF
+                    (red * 299 + green * 587 + blue * 114) / 1000
+                }
+                val result = PhotoQualityAnalyzer.analyze(PhotoQualityInput(64, 64, grayscale))
+                mainExecutor.execute { onResult(result) }
+            } finally {
+                sample.recycle()
+            }
+        } catch (error: Exception) {
+            val message = error.localizedMessage ?: "알 수 없는 분석 오류"
+            mainExecutor.execute { onFailure(message) }
+        }
+    }
+}
+
+private fun WhiteBalancePreset.toCamera2Mode(): Int = when (this) {
+    WhiteBalancePreset.AUTO -> CameraCharacteristics.CONTROL_AWB_MODE_AUTO
+    WhiteBalancePreset.INCANDESCENT -> CameraCharacteristics.CONTROL_AWB_MODE_INCANDESCENT
+    WhiteBalancePreset.FLUORESCENT -> CameraCharacteristics.CONTROL_AWB_MODE_FLUORESCENT
+    WhiteBalancePreset.WARM_FLUORESCENT -> CameraCharacteristics.CONTROL_AWB_MODE_WARM_FLUORESCENT
+    WhiteBalancePreset.DAYLIGHT -> CameraCharacteristics.CONTROL_AWB_MODE_DAYLIGHT
+    WhiteBalancePreset.CLOUDY_DAYLIGHT -> CameraCharacteristics.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT
+    WhiteBalancePreset.TWILIGHT -> CameraCharacteristics.CONTROL_AWB_MODE_TWILIGHT
+    WhiteBalancePreset.SHADE -> CameraCharacteristics.CONTROL_AWB_MODE_SHADE
+}
+
+
+private fun captureAspectRatioValue(value: String): Double {
+    val parts = value.split(":").mapNotNull { it.toDoubleOrNull() }
+    return if (parts.size == 2 && parts.all { it.isFinite() && it > 0.0 }) {
+        parts[0] / parts[1]
+    } else 0.75
+}
+}{lighting.guidance}")
+                                        .distinct().joinToString(" · ")
+                                    mainExecutor.execute { if (!isDisposed) onExposureMeter(meter.histogram.map { it.toFloat() }, combinedGuidance) }
                                 }
                             }
                             if (currentFocusPeakingEnabled && meterNow - lastFocusPeakingTimestamp >= 250L) {
