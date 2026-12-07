@@ -102,6 +102,9 @@ import com.luma.camera.analysis.SceneLabelInput
 import com.luma.camera.analysis.DetectedSubjectInput
 import com.luma.camera.analysis.SubjectCompositionAnalyzer
 import com.luma.camera.analysis.SubjectLightingStabilizer
+import com.luma.camera.analysis.ExposureCompensationAdvisor
+import com.luma.camera.analysis.CaptureReadinessAdvisor
+import com.luma.camera.analysis.CaptureReadinessInput
 import com.luma.camera.analysis.SubjectTrackingSmoother
 import com.luma.camera.analysis.TrackingBox
 import com.luma.camera.analysis.ShootingIntent
@@ -211,6 +214,11 @@ private fun LumaCameraApplication() {
     var guidedShootingState by remember { mutableStateOf<GuidedShootingState?>(null) }
     var photoQualitySummary by remember { mutableStateOf("") }
     var photoQualityLines by remember { mutableStateOf(emptyList<String>()) }
+    var subjectLightingCondition by remember { mutableStateOf<String?>(null) }
+    var exposureRecommendation by remember { mutableStateOf<String?>(null) }
+    var aiCompositionScore by remember { mutableStateOf(0) }
+    var aiDetectionConfidence by remember { mutableStateOf(0.0) }
+    var aiEdgeClearance by remember { mutableStateOf(0.0) }
     var cameraCapabilitySummary by remember { mutableStateOf("카메라 지원 기능 확인 중…") }
     var sceneRecognitionSummary by remember { mutableStateOf("온디바이스 장면 분석 준비 중…") }
     var recognizedShootingIntent by remember { mutableStateOf<ShootingIntent?>(null) }
@@ -336,6 +344,25 @@ private fun LumaCameraApplication() {
         "$framingHint  ·  $tiltHint  ·  $compositionHint"
     }
 
+    val captureReadiness = CaptureReadinessAdvisor.evaluate(
+        CaptureReadinessInput(
+            subjectDetected = guidedSubjectDetected,
+            detectionConfidence = if (shootingIntent == ShootingIntent.PORTRAIT) 0.99 else aiDetectionConfidence,
+            compositionScore = if (shootingIntent == ShootingIntent.PORTRAIT) 70 else aiCompositionScore,
+            edgeClearanceRatio = aiEdgeClearance,
+            horizonTiltDegrees = horizonTilt.toDouble(),
+            stableFrames = if (guidedShootingState?.stage == GuidedStage.READY) 3 else guidedShootingState?.stableFrames ?: 0,
+            levelScene = shootingIntent == ShootingIntent.LANDSCAPE || shootingIntent == ShootingIntent.ARCHITECTURE,
+            lightingCondition = subjectLightingCondition
+        )
+    )
+    val adviceLines = buildList {
+        addAll(if (guidedShootingState?.stage == GuidedStage.READY) listOf("최종 점검: 초점·노출·수평·배경 가장자리") else sceneAdvice.recommendations.filterNot { it.contains("추천 배율") })
+        exposureRecommendation?.let { add(it) }
+        if (captureReadiness.ready) add("촬영 준비 완료 · 현재 피사체와 구도가 안정적이에요.")
+        else addAll(captureReadiness.issues.take(3))
+    }.distinct().take(5)
+
     Box(Modifier.fillMaxSize()) {
     App(
         isFrontCamera = lensFacing == CameraSelector.LENS_FACING_FRONT,
@@ -445,6 +472,11 @@ private fun LumaCameraApplication() {
             aiGuideBoxRight = 0.65
             aiGuideBoxBottom = 0.65
             detectedSubjectGuidance = ""
+            subjectLightingCondition = null
+            exposureRecommendation = null
+            aiCompositionScore = 0
+            aiDetectionConfidence = 0.0
+            aiEdgeClearance = 0.0
             detectedSubjectAreaRatio = 0.0
             aiGuideAspectRatio = 1.0
             guidedAnalysisFrame += 1L
@@ -465,8 +497,8 @@ private fun LumaCameraApplication() {
         focusPointY = focusPointY,
         focusPointVisible = focusPointVisible,
         updateContent = { AppUpdateController() },
-        adviceSummary = guidedShootingState?.instruction ?: sceneAdvice.summary,
-        adviceLines = if (guidedShootingState?.stage == GuidedStage.READY) listOf("최종 점검: 초점·노출·수평·배경 가장자리") else sceneAdvice.recommendations.filterNot { it.contains("추천 배율") },
+        adviceSummary = if (captureReadiness.ready) captureReadiness.title else guidedShootingState?.instruction ?: captureReadiness.title,
+        adviceLines = adviceLines,
         suggestedZoomRatio = if (guidedShootingState?.stage == GuidedStage.ZOOM) guidedShootingState?.targetZoomRatio else null,
         onApplySuggestedZoom = { zoomAction?.invoke(it) },
         photoQualitySummary = photoQualitySummary,
@@ -598,6 +630,16 @@ private fun LumaCameraApplication() {
                             }.getOrNull()
                         } else null
                         val stableFaceLighting = faceLighting?.let { subjectLightingStabilizer.update(it) }
+                        stableFaceLighting?.let { lighting ->
+                            subjectLightingCondition = lighting.condition
+                            val suggestion = ExposureCompensationAdvisor.recommend(
+                                lighting.condition, exposureIndex, minExposureIndex, maxExposureIndex, manualExposureEnabled
+                            )
+                            exposureRecommendation = suggestion?.let { it.title + " · " + it.reason }
+                        }
+                        aiCompositionScore = 70
+                        aiDetectionConfidence = 0.99
+                        aiEdgeClearance = minOf(mapped.left, mapped.top, 1.0 - mapped.right, 1.0 - mapped.bottom).coerceAtLeast(0.0)
                         faceGuidance = "얼굴 피사체 감지 · " + (stableFaceLighting?.guidance ?: "구도 분석 중")
                     },
                     onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
@@ -622,7 +664,17 @@ private fun LumaCameraApplication() {
                             }
                         } else null
                         val stableSubjectLighting = subjectLighting?.let { subjectLightingStabilizer.update(it) }
+                        stableSubjectLighting?.let { lighting ->
+                            subjectLightingCondition = lighting.condition
+                            val suggestion = ExposureCompensationAdvisor.recommend(
+                                lighting.condition, exposureIndex, minExposureIndex, maxExposureIndex, manualExposureEnabled
+                            )
+                            exposureRecommendation = suggestion?.let { it.title + " · " + it.reason }
+                        }
                         if (result != null) {
+                            aiCompositionScore = result.compositionScore
+                            aiDetectionConfidence = result.detectionConfidence
+                            aiEdgeClearance = result.edgeClearanceRatio
                             val hadTrackedSubject = aiGuideAreaRatio > 0.001
                             aiGuideMissedFrames = 0
                             aiGuideSubjectCount = result.secondarySubjectCount + 1
@@ -671,6 +723,11 @@ private fun LumaCameraApplication() {
                             detectedSubjectGuidance = "${result.compositionGrade} ${result.compositionScore}점 · " + (result.label?.let { label -> "$label · " } ?: "") + result.guidance + (stableSubjectLighting?.let { " 조명: ${it.condition} · ${it.guidance}" } ?: "")
                         } else if (aiGuideMissedFrames >= 3) {
                             detectedSubjectGuidance = ""
+                            subjectLightingCondition = null
+                            exposureRecommendation = null
+                            aiCompositionScore = 0
+                            aiDetectionConfidence = 0.0
+                            aiEdgeClearance = 0.0
                         }
                     }
                 )
