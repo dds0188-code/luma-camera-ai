@@ -100,6 +100,8 @@ import com.luma.camera.analysis.SceneClassifier
 import com.luma.camera.analysis.SceneLabelInput
 import com.luma.camera.analysis.DetectedSubjectInput
 import com.luma.camera.analysis.SubjectCompositionAnalyzer
+import com.luma.camera.analysis.SubjectTrackingSmoother
+import com.luma.camera.analysis.TrackingBox
 import com.luma.camera.analysis.ShootingIntent
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -597,20 +599,29 @@ private fun LumaCameraApplication() {
                             val hadTrackedSubject = aiGuideAreaRatio > 0.001
                             aiGuideMissedFrames = 0
                             aiGuideSubjectCount = result.secondarySubjectCount + 1
-                            aiGuideAspectRatio = result.aspectRatio
                             if (result.label != null) aiGuideSubjectLabel = result.label
-                            detectedSubjectAreaRatio = result.areaRatio
-                            // Smooth the center and all four edges together; initialize directly
-                            // on first lock so the overlay never animates in from an unrelated box.
-                            aiGuideCenterX = if (hadTrackedSubject) aiGuideCenterX * 0.62 + result.centerX * 0.38 else result.centerX
-                            aiGuideCenterY = if (hadTrackedSubject) aiGuideCenterY * 0.62 + result.centerY * 0.38 else result.centerY
-                            aiGuideAreaRatio = if (hadTrackedSubject) aiGuideAreaRatio * 0.62 + result.areaRatio * 0.38 else result.areaRatio
-                            aiGuideBoxLeft = if (hadTrackedSubject) aiGuideBoxLeft * 0.62 + result.left * 0.38 else result.left
-                            aiGuideBoxTop = if (hadTrackedSubject) aiGuideBoxTop * 0.62 + result.top * 0.38 else result.top
-                            aiGuideBoxRight = if (hadTrackedSubject) aiGuideBoxRight * 0.62 + result.right * 0.38 else result.right
-                            aiGuideBoxBottom = if (hadTrackedSubject) aiGuideBoxBottom * 0.62 + result.bottom * 0.38 else result.bottom
+                            // Confidence-adaptive smoothing follows reliable movement quickly,
+                            // while damping sudden low-confidence jumps that often indicate a target switch.
+                            val smoothedBox = SubjectTrackingSmoother.update(
+                                previous = if (hadTrackedSubject) TrackingBox(
+                                    aiGuideBoxLeft, aiGuideBoxTop, aiGuideBoxRight, aiGuideBoxBottom
+                                ) else null,
+                                detected = TrackingBox(result.left, result.top, result.right, result.bottom),
+                                confidence = result.detectionConfidence
+                            )
+                            aiGuideBoxLeft = smoothedBox.left
+                            aiGuideBoxTop = smoothedBox.top
+                            aiGuideBoxRight = smoothedBox.right
+                            aiGuideBoxBottom = smoothedBox.bottom
+                            aiGuideCenterX = smoothedBox.centerX
+                            aiGuideCenterY = smoothedBox.centerY
+                            aiGuideAreaRatio = ((smoothedBox.right - smoothedBox.left) *
+                                (smoothedBox.bottom - smoothedBox.top)).coerceIn(0.0, 1.0)
+                            aiGuideAspectRatio = ((smoothedBox.right - smoothedBox.left) /
+                                (smoothedBox.bottom - smoothedBox.top).coerceAtLeast(0.005)).coerceIn(0.2, 5.0)
+                            detectedSubjectAreaRatio = aiGuideAreaRatio
                             if (!aiGuideTargetLocked) {
-                                aiGuideTargetX = if (result.centerX < 0.5) 0.66 else 0.34
+                                aiGuideTargetX = if (aiGuideCenterX < 0.5) 0.66 else 0.34
                                 aiGuideTargetLocked = true
                             }
                         } else {
