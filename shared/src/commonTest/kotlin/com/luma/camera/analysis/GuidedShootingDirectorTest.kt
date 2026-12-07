@@ -157,4 +157,30 @@ class GuidedShootingDirectorTest {
         assertEquals(0.62, state.targetCenterX, 0.001)
         assertEquals(0.42, state.targetCenterY, 0.001)
     }
+    @Test fun architectureUsesCenteredSymmetryTarget() {
+        val architecture = input(x = 0.76, y = 0.28, pitch = 0.0).copy(
+            intent = ShootingIntent.ARCHITECTURE
+        )
+        val state = GuidedShootingDirector.start(architecture)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertEquals(0.50, state.targetCenterY, 0.001)
+    }
+
+    @Test fun landscapeTargetUsesOppositeVerticalThirdFromSubjectPosition() {
+        val upper = input(x = 0.25, y = 0.22, pitch = 0.0).copy(
+            intent = ShootingIntent.LANDSCAPE
+        )
+        val lower = upper.copy(subjectCenterY = 0.78)
+        assertEquals(0.38, GuidedShootingDirector.start(upper).targetCenterX, 0.001)
+        assertEquals(0.38, GuidedShootingDirector.start(upper).targetCenterY, 0.001)
+        assertEquals(0.62, GuidedShootingDirector.start(lower).targetCenterY, 0.001)
+    }
+
+    @Test fun multiDishFoodCompositionUsesCenteredGroupTarget() {
+        val food = input(x = 0.72, y = 0.30, pitch = 55.0, subjectCount = 3)
+        val state = GuidedShootingDirector.start(food)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertEquals(0.54, state.targetCenterY, 0.001)
+    }
+
 }
