@@ -142,7 +142,9 @@ class SubjectCompositionAnalyzerTest {
         val cup = DetectedSubjectInput(0.30, 0.35, 0.48, 0.62, "Cup", 0.92)
         val plate = DetectedSubjectInput(0.49, 0.40, 0.72, 0.72, "Plate", 0.88)
         val distantLamp = DetectedSubjectInput(0.88, 0.05, 0.98, 0.20, "Lamp", 0.85)
-        val result = SubjectCompositionAnalyzer.analyze(listOf(cup, plate, distantLamp))
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(cup, plate, distantLamp), previousCenterX = 0.39, previousCenterY = 0.485, previousLabel = "Cup"
+        )
 
         assertEquals("Cup", result?.label)
         assertEquals(1, result?.secondarySubjectCount)
@@ -152,12 +154,12 @@ class SubjectCompositionAnalyzerTest {
     }
 
     @Test fun distantObjectsDoNotBecomeOneComposition() {
-        val cup = DetectedSubjectInput(0.10, 0.35, 0.32, 0.68, "Cup", 0.92)
+        val cup = DetectedSubjectInput(0.10, 0.28, 0.38, 0.72, "Cup", 0.92)
         val plant = DetectedSubjectInput(0.72, 0.20, 0.92, 0.62, "Plant", 0.88)
         val result = SubjectCompositionAnalyzer.analyze(listOf(cup, plant))
         assertEquals(0, result?.secondarySubjectCount)
         assertTrue(result?.isGroupedComposition == false)
         assertEquals(0.10, result?.left ?: -1.0, 0.001)
-        assertEquals(0.32, result?.right ?: -1.0, 0.001)
+        assertEquals(0.38, result?.right ?: -1.0, 0.001)
     }
 }
