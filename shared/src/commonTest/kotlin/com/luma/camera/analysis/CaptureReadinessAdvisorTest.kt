@@ -1,0 +1,55 @@
+package com.luma.camera.analysis
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class CaptureReadinessAdvisorTest {
+    private fun goodInput() = CaptureReadinessInput(
+        subjectDetected = true,
+        detectionConfidence = 0.92,
+        compositionScore = 84,
+        edgeClearanceRatio = 0.08,
+        horizonTiltDegrees = 0.8,
+        stableFrames = 3,
+        levelScene = true,
+        lightingCondition = "피사체 조명 양호"
+    )
+
+    @Test fun stableWellFramedSubjectIsReady() {
+        val result = CaptureReadinessAdvisor.evaluate(goodInput())
+        assertTrue(result.ready)
+        assertEquals("촬영 준비 완료", result.title)
+        assertTrue(result.issues.isEmpty())
+    }
+
+    @Test fun missingSubjectBlocksReadiness() {
+        val result = CaptureReadinessAdvisor.evaluate(goodInput().copy(subjectDetected = false))
+        assertFalse(result.ready)
+        assertTrue(result.issues.any { it.contains("주 피사체") })
+    }
+
+    @Test fun unstableOrWeakDetectionBlocksReadiness() {
+        val result = CaptureReadinessAdvisor.evaluate(
+            goodInput().copy(detectionConfidence = 0.3, stableFrames = 0)
+        )
+        assertFalse(result.ready)
+        assertEquals(2, result.issues.size)
+    }
+
+    @Test fun tightEdgesAndTiltAreReported() {
+        val result = CaptureReadinessAdvisor.evaluate(
+            goodInput().copy(edgeClearanceRatio = 0.01, horizonTiltDegrees = 5.0)
+        )
+        assertFalse(result.ready)
+        assertTrue(result.issues.any { it.contains("여백") })
+        assertTrue(result.issues.any { it.contains("수평") })
+    }
+
+    @Test fun clippedHighlightsAndBacklightAreWarnings() {
+        val result = CaptureReadinessAdvisor.evaluate(goodInput().copy(lightingCondition = "피사체 하이라이트"))
+        assertFalse(result.ready)
+        assertTrue(result.issues.any { it.contains("디테일") })
+    }
+}
