@@ -42,7 +42,7 @@ class SubjectCompositionAnalyzerTest {
             DetectedSubjectInput(Double.NaN, 0.1, 0.9, 0.9, "NaN", 0.9)
         )))
     }
-    
+
     @Test fun tracksContinuouslyWhenLargeCompetingObjectAppears() {
         val focused = DetectedSubjectInput(0.30, 0.30, 0.52, 0.62, "Cup", 0.85)
         val background = DetectedSubjectInput(0.0, 0.05, 0.98, 0.95, "Table", 0.99)
@@ -74,6 +74,7 @@ class SubjectCompositionAnalyzerTest {
         assertEquals(1, result?.secondarySubjectCount)
         assertTrue(result?.overlapWarning == true)
         assertTrue(result?.guidance?.contains("겹쳐요") == true)
+        assertTrue(result?.isGroupedComposition == true)
     }
 
     @Test fun rejectsTinyLowConfidenceAndInvalidBoxes() {
@@ -127,5 +128,36 @@ class SubjectCompositionAnalyzerTest {
         assertEquals(0.8, mapped.right, 0.001)
         assertEquals(0.0, mapped.top, 0.001)
         assertEquals(1.0, mapped.bottom, 0.001)
+    }
+
+    @Test fun semanticForegroundLabelBeatsLargerTableDetection() {
+        val table = DetectedSubjectInput(0.05, 0.12, 0.88, 0.88, "Table", 0.99)
+        val cup = DetectedSubjectInput(0.34, 0.30, 0.62, 0.70, "Coffee cup", 0.91)
+        val result = SubjectCompositionAnalyzer.analyze(listOf(table, cup))
+        assertEquals("Coffee cup", result?.label)
+        assertTrue((result?.subjectReliability ?: 0.0) > 0.7)
+    }
+
+    @Test fun groupedCompositionUsesUnionBoundsForNearbyObjectsOnly() {
+        val cup = DetectedSubjectInput(0.30, 0.35, 0.48, 0.62, "Cup", 0.92)
+        val plate = DetectedSubjectInput(0.49, 0.40, 0.72, 0.72, "Plate", 0.88)
+        val distantLamp = DetectedSubjectInput(0.88, 0.05, 0.98, 0.20, "Lamp", 0.85)
+        val result = SubjectCompositionAnalyzer.analyze(listOf(cup, plate, distantLamp))
+
+        assertEquals("Cup", result?.label)
+        assertEquals(1, result?.secondarySubjectCount)
+        assertEquals(0.30, result?.left ?: -1.0, 0.001)
+        assertEquals(0.72, result?.right ?: -1.0, 0.001)
+        assertTrue(result?.isGroupedComposition == true)
+    }
+
+    @Test fun distantObjectsDoNotBecomeOneComposition() {
+        val cup = DetectedSubjectInput(0.10, 0.35, 0.32, 0.68, "Cup", 0.92)
+        val plant = DetectedSubjectInput(0.72, 0.20, 0.92, 0.62, "Plant", 0.88)
+        val result = SubjectCompositionAnalyzer.analyze(listOf(cup, plant))
+        assertEquals(0, result?.secondarySubjectCount)
+        assertTrue(result?.isGroupedComposition == false)
+        assertEquals(0.10, result?.left ?: -1.0, 0.001)
+        assertEquals(0.32, result?.right ?: -1.0, 0.001)
     }
 }
