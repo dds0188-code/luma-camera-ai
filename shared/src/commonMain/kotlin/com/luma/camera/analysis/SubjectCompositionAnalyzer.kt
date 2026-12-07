@@ -151,7 +151,7 @@ object SubjectCompositionAnalyzer {
         val groupCenterX = (groupLeft + groupRight) / 2.0
         val groupCenterY = (groupTop + groupBottom) / 2.0
         val secondary = groupMembers.filter { it !== chosen }
-        val overlapWarning = secondary.any { intersectionOverUnion(chosen, it) >= 0.16 }
+        val overlapWarning = secondary.any { intersectionOverUnion(chosen, it) >= 0.10 }
         val edgeClearance = minOf(groupLeft, 1.0 - groupRight, groupTop, 1.0 - groupBottom)
             .coerceAtLeast(0.0)
 
