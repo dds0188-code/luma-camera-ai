@@ -573,7 +573,7 @@ private fun LumaCameraApplication() {
                             recognizedShootingIntent = classification.intent
                         }
                     },
-                    onFaceDetected = { _, _, _, left, top, right, bottom, sourceAspectRatio ->
+                    onFaceDetected = { _, _, _, left, top, right, bottom, sourceAspectRatio, lightingSamples, lightingWidth, lightingHeight, rotationDegrees, mirrorHorizontally ->
                         guidedAnalysisFrame += 1L
                         val mapped = SubjectCompositionAnalyzer.mapToAspectCrop(
                             DetectedSubjectInput(left, top, right, bottom, "Face", 0.99),
@@ -586,16 +586,38 @@ private fun LumaCameraApplication() {
                         aiGuideCenterX = mappedX; aiGuideCenterY = mappedY; aiGuideAreaRatio = mappedArea
                         aiGuideBoxLeft = mapped.left; aiGuideBoxTop = mapped.top
                         aiGuideBoxRight = mapped.right; aiGuideBoxBottom = mapped.bottom
-                        faceGuidance = "얼굴 피사체 감지 · 구도 분석 중"
+                        val faceLighting = if (lightingSamples.size == lightingWidth * lightingHeight) {
+                            runCatching {
+                                LightingSceneAnalyzer.analyzeSubject(
+                                    lightingSamples, lightingWidth, lightingHeight,
+                                    DetectedSubjectInput(left, top, right, bottom, "Face", 0.99),
+                                    rotationDegrees, mirrorHorizontally
+                                )
+                            }.getOrNull()
+                        } else null
+                        faceGuidance = "얼굴 피사체 감지 · " + (faceLighting?.guidance ?: "구도 분석 중")
                     },
                     onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
                     onFocusPoint = { x, y -> focusPointX = x; focusPointY = y; focusPointVisible = true },
-                    onDetectedSubjects = { subjects, sourceAspectRatio ->
+                    onDetectedSubjects = { subjects, sourceAspectRatio, lightingSamples, lightingWidth, lightingHeight, rotationDegrees, mirrorHorizontally ->
                         guidedAnalysisFrame += 1L
                         val croppedSubjects = subjects.map {
                             SubjectCompositionAnalyzer.mapToAspectCrop(it, sourceAspectRatio, captureAspectRatioValue(captureAspectRatio))
                         }
                         val result = SubjectCompositionAnalyzer.analyze(croppedSubjects, aiGuideCenterX, aiGuideCenterY, aiGuideSubjectLabel, shootingIntent)
+                        val subjectLighting = if (result != null && lightingSamples.size == lightingWidth * lightingHeight) {
+                            result.selectedSubject?.let { croppedSelected ->
+                                val sourceSelected = SubjectCompositionAnalyzer.unmapFromAspectCrop(
+                                    croppedSelected, sourceAspectRatio, captureAspectRatioValue(captureAspectRatio)
+                                )
+                                runCatching {
+                                    LightingSceneAnalyzer.analyzeSubject(
+                                        lightingSamples, lightingWidth, lightingHeight, sourceSelected,
+                                        rotationDegrees, mirrorHorizontally
+                                    )
+                                }.getOrNull()
+                            }
+                        } else null
                         if (result != null) {
                             val hadTrackedSubject = aiGuideAreaRatio > 0.001
                             aiGuideMissedFrames = 0
@@ -642,7 +664,7 @@ private fun LumaCameraApplication() {
                             }
                         }
                         if (result != null) {
-                            detectedSubjectGuidance = "${result.compositionGrade} ${result.compositionScore}점 · " + (result.label?.let { label -> "$label · " } ?: "") + result.guidance
+                            detectedSubjectGuidance = "${result.compositionGrade} ${result.compositionScore}점 · " + (result.label?.let { label -> "$label · " } ?: "") + result.guidance + (subjectLighting?.let { " 조명: ${it.condition} · ${it.guidance}" } ?: "")
                         } else if (aiGuideMissedFrames >= 3) {
                             detectedSubjectGuidance = ""
                         }
