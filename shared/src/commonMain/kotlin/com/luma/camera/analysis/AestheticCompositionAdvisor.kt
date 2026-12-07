@@ -1,0 +1,89 @@
+package com.luma.camera.analysis
+
+import kotlin.math.abs
+import kotlin.math.hypot
+
+/**
+ * Heuristic composition coach built on normalized detector geometry.
+ * It scores framing cues, not photographic taste or image quality.
+ */
+data class AestheticCompositionAdvice(
+    val score: Int,
+    val grade: String,
+    val targetX: Double,
+    val targetY: Double,
+    val guidance: String
+)
+
+object AestheticCompositionAdvisor {
+    fun evaluate(
+        intent: ShootingIntent?,
+        centerX: Double,
+        centerY: Double,
+        areaRatio: Double,
+        edgeClearanceRatio: Double,
+        confidence: Double,
+        backgroundDistractionCount: Int,
+        overlapWarning: Boolean,
+        grouped: Boolean
+    ): AestheticCompositionAdvice {
+        val x = centerX.coerceIn(0.0, 1.0)
+        val y = centerY.coerceIn(0.0, 1.0)
+        val area = areaRatio.coerceIn(0.0, 1.0)
+        val target = when (intent) {
+            ShootingIntent.PORTRAIT -> if (x < 0.5) 0.38 to 0.42 else 0.62 to 0.42
+            ShootingIntent.FOOD -> 0.50 to 0.54
+            ShootingIntent.LANDSCAPE -> (if (x < 0.5) 0.38 else 0.62) to
+                (if (y < 0.5) 0.62 else 0.38)
+            ShootingIntent.ARCHITECTURE -> 0.50 to 0.50
+            null -> if (x < 0.5) 0.38 to 0.42 else 0.62 to 0.42
+        }
+        val placementError = hypot(x - target.first, y - target.second) / 0.707
+        val placementScore = (30.0 * (1.0 - placementError.coerceIn(0.0, 1.0))).toInt()
+        val (idealMin, idealMax) = when (intent) {
+            ShootingIntent.PORTRAIT -> 0.10 to 0.48
+            ShootingIntent.FOOD -> 0.08 to 0.42
+            ShootingIntent.LANDSCAPE -> 0.025 to 0.30
+            ShootingIntent.ARCHITECTURE -> 0.06 to 0.52
+            null -> 0.05 to 0.40
+        }
+        val scaleScore = when {
+            area in idealMin..idealMax -> 25
+            area < idealMin -> (25.0 * (area / idealMin.coerceAtLeast(0.001))).toInt()
+            else -> (25.0 * (idealMax / area.coerceAtLeast(0.001))).toInt()
+        }.coerceIn(0, 25)
+        val marginScore = (20.0 * (edgeClearanceRatio / 0.08).coerceIn(0.0, 1.0)).toInt()
+        val confidenceScore = (15.0 * confidence.coerceIn(0.0, 1.0)).toInt()
+        val clutterPenalty = (backgroundDistractionCount.coerceAtMost(3) * 3) +
+            (if (overlapWarning) 5 else 0)
+        val score = (placementScore + scaleScore + marginScore + confidenceScore + 10 -
+            clutterPenalty).coerceIn(0, 100)
+        val grade = when {
+            score >= 88 -> "매우 좋음"
+            score >= 72 -> "좋음"
+            score >= 55 -> "다듬기"
+            else -> "재구성 추천"
+        }
+        val guidance = when {
+            confidence < 0.45 -> "인식이 불안정해요 · 카메라를 고정하고 피사체를 선명하게 잡아주세요."
+            edgeClearanceRatio < 0.035 -> "프레임 가장자리에 여백을 더 주세요 · 인스타그램 피드에서 답답하게 잘리지 않도록 한 걸음 물러나 보세요."
+            backgroundDistractionCount > 0 -> "배경 윤곽이 피사체에 붙어 보여요 · 좌우로 조금 이동해 배경을 정리해 보세요."
+            overlapWarning -> "겹친 윤곽을 분리해 보세요 · 카메라 위치를 옆으로 바꾸면 입체감이 살아날 수 있어요."
+            area < idealMin -> "피사체 존재감이 약해요 · 한 단계 가까이 가되 주변 여백은 남겨보세요."
+            area > idealMax -> "화면이 조금 빽빽해요 · 살짝 뒤로 이동해 숨 쉴 공간을 만들어 보세요."
+            placementError > 0.28 && intent == ShootingIntent.PORTRAIT ->
+                "인물의 시선 방향에 여백을 남기고 얼굴을 상단 삼분할선 근처에 배치해 보세요."
+            placementError > 0.28 && intent == ShootingIntent.LANDSCAPE ->
+                "하늘과 땅의 비중을 의도적으로 나누고 주제가 삼분할 지점에 오도록 이동해 보세요."
+            placementError > 0.28 && intent == ShootingIntent.ARCHITECTURE ->
+                "건축물의 수직선을 맞추고 좌우 여백을 균형 있게 정리해 보세요."
+            placementError > 0.28 && intent == ShootingIntent.FOOD ->
+                "음식의 형태가 잘 보이는 방향으로 이동하고 접시 주변에 여백을 남겨보세요."
+            placementError > 0.28 ->
+                "피사체를 삼분할 지점에 두고 시선이 향하는 쪽에 여백을 남겨보세요."
+            grouped -> "주요 피사체가 한 프레임에 잘 모였어요 · 보조 요소가 주제를 돕는지 확인해 보세요."
+            else -> "구도가 안정적이에요 · 배경을 한 번 더 정리하고 촬영해 보세요."
+        }
+        return AestheticCompositionAdvice(score, grade, target.first, target.second, guidance)
+    }
+}
