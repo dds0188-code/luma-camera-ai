@@ -246,4 +246,24 @@ class SubjectCompositionAnalyzerTest {
         assertTrue(result?.backgroundDistractionWarning == false)
     }
 
+
+    @Test fun identifiesWhichFrameEdgeNeedsMoreMargin() {
+        val left = SubjectCompositionAnalyzer.analyze(listOf(
+            DetectedSubjectInput(0.0, 0.30, 0.24, 0.68, "Cup", 0.92)
+        ))
+        val right = SubjectCompositionAnalyzer.analyze(listOf(
+            DetectedSubjectInput(0.76, 0.30, 1.0, 0.68, "Cup", 0.92)
+        ))
+        val top = SubjectCompositionAnalyzer.analyze(listOf(
+            DetectedSubjectInput(0.30, 0.0, 0.68, 0.24, "Cup", 0.92)
+        ))
+        val bottom = SubjectCompositionAnalyzer.analyze(listOf(
+            DetectedSubjectInput(0.30, 0.76, 0.68, 1.0, "Cup", 0.92)
+        ))
+        assertTrue(left?.guidance?.contains("왼쪽 가장자리") == true)
+        assertTrue(right?.guidance?.contains("오른쪽 가장자리") == true)
+        assertTrue(top?.guidance?.contains("위쪽 가장자리") == true)
+        assertTrue(bottom?.guidance?.contains("아래쪽 가장자리") == true)
+    }
+
 }
