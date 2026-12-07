@@ -30,7 +30,8 @@ data class SubjectCompositionResult(
     val subjectReliability: Double = 0.0,
     val isGroupedComposition: Boolean = false,
     val backgroundDistractionCount: Int = 0,
-    val backgroundDistractionWarning: Boolean = false
+    val backgroundDistractionWarning: Boolean = false,
+    val recognitionUncertain: Boolean = false
 )
 
 /**
@@ -207,6 +208,14 @@ object SubjectCompositionAnalyzer {
         if (backgroundDistractors.isNotEmpty()) {
             relationships.add("주 피사체 가장자리에 배경 물체가 붙어 보일 수 있어요 · 카메라를 좌우나 위아래로 조금 옮겨 윤곽을 분리해 보세요.")
         }
+        // Avoid issuing precise composition instructions from a weak detector result.
+        // Keep the tracked box available, but ask for a steadier/larger view instead.
+        val recognitionUncertain = chosen.confidence < 0.45
+        val guidance = if (recognitionUncertain) {
+            "피사체 인식 신뢰도가 낮아요 · 카메라를 잠시 고정하고 대상을 더 크게 비춰 다시 분석해 보세요."
+        } else {
+            listOfNotNull(position, scale, vertical).plus(relationships).joinToString(" ")
+        }
         val reliability = (
             chosen.confidence * 0.55 +
                 semanticRelevance(chosen.subject.label, intent).coerceIn(0.5, 1.25) / 1.25 * 0.25 +
@@ -219,7 +228,7 @@ object SubjectCompositionAnalyzer {
             areaRatio = groupArea,
             aspectRatio = if (groupHeight > 0.0) (groupWidth / groupHeight).coerceIn(0.2, 5.0) else 1.0,
             label = chosen.subject.label,
-            guidance = listOfNotNull(position, scale, vertical).plus(relationships).joinToString(" "),
+            guidance = guidance,
             edgeClearanceRatio = edgeClearance,
             secondarySubjectCount = secondary.size,
             overlapWarning = overlapWarning,
@@ -231,7 +240,8 @@ object SubjectCompositionAnalyzer {
             subjectReliability = reliability,
             isGroupedComposition = secondary.isNotEmpty(),
             backgroundDistractionCount = backgroundDistractors.size,
-            backgroundDistractionWarning = backgroundDistractors.isNotEmpty()
+            backgroundDistractionWarning = backgroundDistractors.isNotEmpty(),
+            recognitionUncertain = recognitionUncertain
         )
     }
 
