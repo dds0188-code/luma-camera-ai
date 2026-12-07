@@ -101,6 +101,7 @@ import com.luma.camera.analysis.SceneClassifier
 import com.luma.camera.analysis.SceneLabelInput
 import com.luma.camera.analysis.DetectedSubjectInput
 import com.luma.camera.analysis.SubjectCompositionAnalyzer
+import com.luma.camera.analysis.SubjectLightingStabilizer
 import com.luma.camera.analysis.SubjectTrackingSmoother
 import com.luma.camera.analysis.TrackingBox
 import com.luma.camera.analysis.ShootingIntent
