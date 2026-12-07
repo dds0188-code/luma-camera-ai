@@ -204,4 +204,28 @@ class SubjectCompositionAnalyzerTest {
         assertEquals("Cup", result?.label)
     }
 
+    @Test fun reportsRelativePositionOfSecondarySubject() {
+        val cup = DetectedSubjectInput(0.28, 0.34, 0.50, 0.64, "Cup", 0.93)
+        val spoon = DetectedSubjectInput(0.54, 0.34, 0.68, 0.58, "Spoon", 0.84)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(cup, spoon), previousCenterX = 0.39, previousCenterY = 0.49, previousLabel = "Cup",
+            intent = ShootingIntent.FOOD
+        )
+        assertEquals(1, result?.secondarySubjectCount)
+        assertTrue(result?.guidance?.contains("오른쪽") == true)
+        assertTrue(result?.guidance?.contains("보조 대상") == true)
+    }
+
+    @Test fun doesNotGroupSmallSubjectWithDistantUnrelatedObject() {
+        val cup = DetectedSubjectInput(0.12, 0.36, 0.28, 0.60, "Cup", 0.92)
+        val plant = DetectedSubjectInput(0.70, 0.18, 0.90, 0.62, "Plant", 0.88)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(cup, plant), previousCenterX = 0.20, previousCenterY = 0.48, previousLabel = "Cup",
+            intent = ShootingIntent.FOOD
+        )
+        assertEquals(0, result?.secondarySubjectCount)
+        assertEquals(0.12, result?.left ?: -1.0, 0.001)
+        assertEquals(0.28, result?.right ?: -1.0, 0.001)
+    }
+
 }
