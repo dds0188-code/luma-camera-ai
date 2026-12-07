@@ -206,6 +206,7 @@ private fun LumaCameraApplication() {
     var horizonTilt by remember { mutableStateOf(0f) }
     var cameraPitchDegrees by remember { mutableStateOf(0f) }
     var shootingIntent by remember { mutableStateOf(ShootingIntent.PORTRAIT) }
+    val subjectLightingStabilizer = remember(shootingIntent) { SubjectLightingStabilizer() }
     var guidedShootingState by remember { mutableStateOf<GuidedShootingState?>(null) }
     var photoQualitySummary by remember { mutableStateOf("") }
     var photoQualityLines by remember { mutableStateOf(emptyList<String>()) }
@@ -595,7 +596,8 @@ private fun LumaCameraApplication() {
                                 )
                             }.getOrNull()
                         } else null
-                        faceGuidance = "얼굴 피사체 감지 · " + (faceLighting?.guidance ?: "구도 분석 중")
+                        val stableFaceLighting = faceLighting?.let { subjectLightingStabilizer.update(it) }
+                        faceGuidance = "얼굴 피사체 감지 · " + (stableFaceLighting?.guidance ?: "구도 분석 중")
                     },
                     onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
                     onFocusPoint = { x, y -> focusPointX = x; focusPointY = y; focusPointVisible = true },
@@ -618,6 +620,7 @@ private fun LumaCameraApplication() {
                                 }.getOrNull()
                             }
                         } else null
+                        val stableSubjectLighting = subjectLighting?.let { subjectLightingStabilizer.update(it) }
                         if (result != null) {
                             val hadTrackedSubject = aiGuideAreaRatio > 0.001
                             aiGuideMissedFrames = 0
@@ -664,7 +667,7 @@ private fun LumaCameraApplication() {
                             }
                         }
                         if (result != null) {
-                            detectedSubjectGuidance = "${result.compositionGrade} ${result.compositionScore}점 · " + (result.label?.let { label -> "$label · " } ?: "") + result.guidance + (subjectLighting?.let { " 조명: ${it.condition} · ${it.guidance}" } ?: "")
+                            detectedSubjectGuidance = "${result.compositionGrade} ${result.compositionScore}점 · " + (result.label?.let { label -> "$label · " } ?: "") + result.guidance + (stableSubjectLighting?.let { " 조명: ${it.condition} · ${it.guidance}" } ?: "")
                         } else if (aiGuideMissedFrames >= 3) {
                             detectedSubjectGuidance = ""
                         }
