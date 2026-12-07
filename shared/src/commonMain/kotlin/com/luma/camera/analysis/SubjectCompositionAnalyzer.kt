@@ -31,7 +31,10 @@ data class SubjectCompositionResult(
     val isGroupedComposition: Boolean = false,
     val backgroundDistractionCount: Int = 0,
     val backgroundDistractionWarning: Boolean = false,
-    val recognitionUncertain: Boolean = false
+    val recognitionUncertain: Boolean = false,
+    val compositionScore: Int = 0,
+    val compositionGrade: String = "분석 중",
+    val aestheticGuidance: String = ""
 )
 
 /**
@@ -215,11 +218,23 @@ object SubjectCompositionAnalyzer {
         // Avoid issuing precise composition instructions from a weak detector result.
         // Keep the tracked box available, but ask for a steadier/larger view instead.
         val recognitionUncertain = chosen.confidence < 0.45
-        val guidance = if (recognitionUncertain) {
+        val aesthetic = AestheticCompositionAdvisor.evaluate(
+            intent = intent,
+            centerX = groupCenterX,
+            centerY = groupCenterY,
+            areaRatio = groupArea,
+            edgeClearanceRatio = edgeClearance,
+            confidence = chosen.confidence,
+            backgroundDistractionCount = backgroundDistractors.size,
+            overlapWarning = overlapWarning,
+            grouped = secondary.isNotEmpty()
+        )
+        val baseGuidance = if (recognitionUncertain) {
             "피사체 인식 신뢰도가 낮아요 · 카메라를 잠시 고정하고 대상을 더 크게 비춰 다시 분석해 보세요."
         } else {
             listOfNotNull(position, scale, vertical).plus(relationships).joinToString(" ")
         }
+        val guidance = listOf(baseGuidance, aesthetic.guidance).filter { it.isNotBlank() }.distinct().joinToString(" ")
         val reliability = (
             chosen.confidence * 0.55 +
                 semanticRelevance(chosen.subject.label, intent).coerceIn(0.5, 1.25) / 1.25 * 0.25 +
@@ -245,7 +260,10 @@ object SubjectCompositionAnalyzer {
             isGroupedComposition = secondary.isNotEmpty(),
             backgroundDistractionCount = backgroundDistractors.size,
             backgroundDistractionWarning = backgroundDistractors.isNotEmpty(),
-            recognitionUncertain = recognitionUncertain
+            recognitionUncertain = recognitionUncertain,
+            compositionScore = aesthetic.score,
+            compositionGrade = aesthetic.grade,
+            aestheticGuidance = aesthetic.guidance
         )
     }
 
