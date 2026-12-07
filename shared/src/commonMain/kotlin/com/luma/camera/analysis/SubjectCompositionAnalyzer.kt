@@ -171,8 +171,29 @@ object SubjectCompositionAnalyzer {
             else -> null
         }
         val relationships = buildList {
-            if (overlapWarning) add("주요 피사체와 주변 대상의 영역이 겹쳐요 · 카메라 위치를 조금 옮겨 분리해 보세요.")
-            else if (secondary.isNotEmpty()) add("주요 피사체 " + groupMembers.size + "개가 한 구도에 보여요 · 대상 사이 간격을 정리해 보세요.")
+            if (overlapWarning) {
+                add("주 피사체와 보조 대상이 겹쳐 보여요 · 카메라를 좌우로 조금 이동해 윤곽을 분리해 보세요.")
+            } else if (secondary.isNotEmpty()) {
+                val nearest = secondary.minByOrNull {
+                    kotlin.math.hypot(it.centerX - chosen.centerX, it.centerY - chosen.centerY)
+                }
+                if (nearest != null) {
+                    val dx = nearest.centerX - chosen.centerX
+                    val dy = nearest.centerY - chosen.centerY
+                    val horizontal = when {
+                        dx > 0.06 -> "오른쪽"
+                        dx < -0.06 -> "왼쪽"
+                        else -> "중앙"
+                    }
+                    val vertical = when {
+                        dy > 0.06 -> "아래쪽"
+                        dy < -0.06 -> "위쪽"
+                        else -> "높이"
+                    }
+                    add("보조 대상이 주 피사체의 " + vertical + " " + horizontal + "에 있어요 · 두 대상이 모두 읽히도록 간격과 여백을 정리하세요.")
+                }
+                add("주요 피사체 " + groupMembers.size + "개가 한 구도에 있어요 · 보조 대상이 프레임 끝에서 잘리지 않는지 확인하세요.")
+            }
         }
         val reliability = (
             chosen.confidence * 0.55 +
