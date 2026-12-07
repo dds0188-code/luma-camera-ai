@@ -779,7 +779,9 @@ private fun CameraPreview(
                                 if (samples.isNotEmpty()) {
                                     val meter = ExposureMeterAnalyzer.analyze(samples)
                                     val lighting = LightingSceneAnalyzer.analyze(samples, 24, 14)
-                                    val combinedGuidance = listOf(meter.warning, "${'
+                                    val combinedGuidance = listOf(meter.warning, lighting.condition + " · " + lighting.guidance)
+                                        .distinct().joinToString(" · ")
+                                    mainExecutor.execute { if (!isDisposed) onExposureMeter(meter.histogram.map { it.toFloat() }, combinedGuidance) }
                                 }
                             }
                             if (currentFocusPeakingEnabled && meterNow - lastFocusPeakingTimestamp >= 250L) {
