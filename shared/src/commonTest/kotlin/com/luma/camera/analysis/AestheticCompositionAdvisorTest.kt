@@ -42,8 +42,8 @@ class AestheticCompositionAdvisorTest {
     @Test fun landscapeSceneEncouragesThirdsAndIntentionalSkyGroundBalance() {
         val advice = AestheticCompositionAdvisor.evaluate(
             intent = ShootingIntent.LANDSCAPE,
-            centerX = 0.50,
-            centerY = 0.50,
+            centerX = 0.80,
+            centerY = 0.80,
             areaRatio = 0.14,
             edgeClearanceRatio = 0.10,
             confidence = 0.90,
