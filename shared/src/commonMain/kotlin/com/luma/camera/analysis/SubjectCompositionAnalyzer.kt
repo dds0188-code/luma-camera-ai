@@ -25,20 +25,23 @@ data class SubjectCompositionResult(
     val left: Double = 0.0,
     val top: Double = 0.0,
     val right: Double = 1.0,
-    val bottom: Double = 1.0
+    val bottom: Double = 1.0,
+    val detectionConfidence: Double = 0.0,
+    val subjectReliability: Double = 0.0,
+    val isGroupedComposition: Boolean = false
 )
 
 /**
- * Selects and tracks the likely foreground subject from ML Kit object boxes.
- * Temporal continuity and label consistency are intentionally stronger than raw box size,
- * preventing a large background object from repeatedly stealing the guide.
- * Geometry-based advice is explainable framing guidance, not an aesthetic-quality prediction.
+ * Selects a likely foreground subject from ML Kit detections.
+ * Semantic relevance, plausible subject size, continuity and confidence are combined
+ * so broad background regions are less likely to steal the guide. Group bounds are
+ * returned when nearby subjects form one coherent composition.
  */
 object SubjectCompositionAnalyzer {
-    /**
-     * Maps a detector box from the full camera frame into the centered crop shown
-     * by the selected capture aspect ratio (PreviewView uses FILL_CENTER).
-     */
+    private const val MIN_CONFIDENCE = 0.20
+    private const val GROUP_DISTANCE = 0.34
+
+    /** Maps a detector box into the centered crop used by the selected capture ratio. */
     fun mapToAspectCrop(
         subject: DetectedSubjectInput,
         sourceAspectRatio: Double,
@@ -90,7 +93,7 @@ object SubjectCompositionAnalyzer {
             val height = bottom - top
             if (width <= 0.015 || height <= 0.015) return@mapNotNull null
             val confidence = raw.confidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
-            if (confidence < 0.20) return@mapNotNull null
+            if (confidence < MIN_CONFIDENCE) return@mapNotNull null
             val subject = raw.copy(
                 left = left, top = top, right = right, bottom = bottom,
                 label = raw.label?.trim()?.takeIf { it.isNotEmpty() },
@@ -106,12 +109,17 @@ object SubjectCompositionAnalyzer {
         val priorLabel = previousLabel?.trim()?.takeIf { it.isNotEmpty() }
 
         val chosen = valid.maxByOrNull { candidate ->
-            // Square-root area avoids allowing one large box to dominate by area alone.
             val sizeScore = sqrt(candidate.area)
             val confidenceScore = 0.55 + candidate.confidence * 0.45
-            val centrality = 1.0 - (kotlin.math.hypot(candidate.centerX - 0.5, candidate.centerY - 0.5) / 0.707).coerceIn(0.0, 1.0) * 0.16
-            // Very broad boxes are commonly tables, walls or other background regions.
-            val backgroundPenalty = if (candidate.area > 0.68) 0.18 else if (candidate.area > 0.48) 0.55 else 1.0
+            val centrality = 1.0 - (kotlin.math.hypot(candidate.centerX - 0.5, candidate.centerY - 0.5) / 0.707)
+                .coerceIn(0.0, 1.0) * 0.16
+            val areaPenalty = when {
+                candidate.area > 0.68 -> 0.16
+                candidate.area > 0.48 -> 0.48
+                candidate.area < 0.008 -> 0.42
+                candidate.area < 0.025 -> 0.72
+                else -> 1.0
+            }
             val distance = if (px == null || py == null) 0.0
                 else kotlin.math.hypot(candidate.centerX - px, candidate.centerY - py)
             val continuity = if (px == null || py == null) 1.0
@@ -121,55 +129,92 @@ object SubjectCompositionAnalyzer {
                 candidate.subject.label.equals(priorLabel, ignoreCase = true) -> 1.32
                 else -> 0.72
             }
-            val score = sizeScore * confidenceScore * centrality * backgroundPenalty * continuity * labelAffinity
-            score
+            sizeScore * confidenceScore * centrality * areaPenalty * continuity *
+                labelAffinity * semanticRelevance(candidate.subject.label)
         } ?: return null
 
-        val area = chosen.area
-        val edgeClearance = minOf(
-            chosen.centerX - chosen.width / 2.0,
-            1.0 - chosen.centerX - chosen.width / 2.0,
-            chosen.centerY - chosen.height / 2.0,
-            1.0 - chosen.centerY - chosen.height / 2.0
-        ).coerceAtLeast(0.0)
-
-        val secondary = valid.filter { it !== chosen && it.area in 0.006..0.55 }
+        // Nearby detections form one composition only when spatially coherent.
+        val groupMembers = valid.filter { candidate ->
+            candidate === chosen || kotlin.math.hypot(
+                candidate.centerX - chosen.centerX,
+                candidate.centerY - chosen.centerY
+            ) <= GROUP_DISTANCE
+        }.filter { it === chosen || it.area <= 0.55 }
+        val groupLeft = groupMembers.minOf { it.subject.left }
+        val groupTop = groupMembers.minOf { it.subject.top }
+        val groupRight = groupMembers.maxOf { it.subject.right }
+        val groupBottom = groupMembers.maxOf { it.subject.bottom }
+        val groupWidth = (groupRight - groupLeft).coerceAtLeast(0.0)
+        val groupHeight = (groupBottom - groupTop).coerceAtLeast(0.0)
+        val groupArea = (groupWidth * groupHeight).coerceIn(0.0, 1.0)
+        val groupCenterX = (groupLeft + groupRight) / 2.0
+        val groupCenterY = (groupTop + groupBottom) / 2.0
+        val secondary = groupMembers.filter { it !== chosen }
         val overlapWarning = secondary.any { intersectionOverUnion(chosen, it) >= 0.16 }
+        val edgeClearance = minOf(groupLeft, 1.0 - groupRight, groupTop, 1.0 - groupBottom)
+            .coerceAtLeast(0.0)
+
         val position = when {
             edgeClearance < 0.035 -> "피사체가 프레임 가장자리에 너무 가까워요 · 잘림을 막을 여백을 확보하세요."
-            chosen.centerX in 0.42..0.58 -> "피사체가 중앙에 있어요 · 좌우 삼분할 구도와 비교해 보세요."
+            groupCenterX in 0.42..0.58 -> "피사체가 중앙에 있어요 · 좌우 삼분할 구도와 비교해 보세요."
             else -> "피사체가 삼분할 영역에 가까워요 · 시선이나 진행 방향 쪽 여백을 남겨보세요."
         }
         val scale = when {
-            area < 0.025 -> "피사체가 작게 잡혀요 · 안전한 위치에서 조금 가까이 이동해 보세요."
-            area > 0.55 -> "피사체가 프레임을 많이 차지해요 · 가장자리 잘림을 확인하세요."
+            groupArea < 0.025 -> "피사체가 작게 잡혀요 · 안전한 위치에서 조금 가까이 이동해 보세요."
+            groupArea > 0.55 -> "피사체 묶음이 프레임을 많이 차지해요 · 가장자리 잘림을 확인하세요."
             else -> "피사체 크기는 무난해요 · 주변 배경과 가장자리 여백을 확인하세요."
         }
         val vertical = when {
-            chosen.centerY < 0.18 -> "위쪽 여백이 부족할 수 있어요."
-            chosen.centerY > 0.82 -> "아래쪽 여백이 부족할 수 있어요."
+            groupCenterY < 0.18 -> "위쪽 여백이 부족할 수 있어요."
+            groupCenterY > 0.82 -> "아래쪽 여백이 부족할 수 있어요."
             else -> null
         }
         val relationships = buildList {
             if (overlapWarning) add("주요 피사체와 주변 대상의 영역이 겹쳐요 · 카메라 위치를 조금 옮겨 분리해 보세요.")
-            else if (secondary.isNotEmpty()) add("주변 대상 ${secondary.size}개가 함께 보여요 · 주 피사체와 보조 요소의 간격을 확인하세요.")
+            else if (secondary.isNotEmpty()) add("주요 피사체 " + groupMembers.size + "개가 한 구도에 보여요 · 대상 사이 간격을 정리해 보세요.")
         }
+        val reliability = (
+            chosen.confidence * 0.55 +
+                semanticRelevance(chosen.subject.label).coerceIn(0.5, 1.25) / 1.25 * 0.25 +
+                (1.0 - if (chosen.area > 0.68) 0.8 else 0.0) * 0.20
+            ).coerceIn(0.0, 1.0)
 
         return SubjectCompositionResult(
-            centerX = chosen.centerX,
-            centerY = chosen.centerY,
-            areaRatio = area,
-            aspectRatio = (chosen.width / chosen.height).coerceIn(0.2, 5.0),
+            centerX = groupCenterX,
+            centerY = groupCenterY,
+            areaRatio = groupArea,
+            aspectRatio = if (groupHeight > 0.0) (groupWidth / groupHeight).coerceIn(0.2, 5.0) else 1.0,
             label = chosen.subject.label,
             guidance = listOfNotNull(position, scale, vertical).plus(relationships).joinToString(" "),
             edgeClearanceRatio = edgeClearance,
             secondarySubjectCount = secondary.size,
             overlapWarning = overlapWarning,
-            left = chosen.subject.left,
-            top = chosen.subject.top,
-            right = chosen.subject.right,
-            bottom = chosen.subject.bottom
+            left = groupLeft,
+            top = groupTop,
+            right = groupRight,
+            bottom = groupBottom,
+            detectionConfidence = chosen.confidence,
+            subjectReliability = reliability,
+            isGroupedComposition = secondary.isNotEmpty()
         )
+    }
+
+    private fun semanticRelevance(label: String?): Double {
+        val normalized = label?.lowercase()?.trim()?.replace('_', ' ') ?: return 1.0
+        val backgroundLabels = setOf(
+            "wall", "floor", "ceiling", "table", "road", "sky", "building",
+            "window", "door", "furniture", "room", "curtain", "cabinet"
+        )
+        val foregroundLabels = setOf(
+            "person", "face", "food", "dish", "plate", "bowl", "cup", "coffee",
+            "drink", "bottle", "flower", "plant", "animal", "cat", "dog",
+            "book", "phone", "cake", "pizza", "sandwich", "fruit"
+        )
+        return when {
+            normalized in backgroundLabels -> 0.48
+            normalized in foregroundLabels -> 1.24
+            else -> 1.0
+        }
     }
 
     private fun intersectionOverUnion(a: Candidate, b: Candidate): Double {
