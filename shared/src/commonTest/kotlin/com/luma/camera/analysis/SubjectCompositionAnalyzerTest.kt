@@ -228,4 +228,22 @@ class SubjectCompositionAnalyzerTest {
         assertEquals(0.28, result?.right ?: -1.0, 0.001)
     }
 
+    @Test fun warnsWhenBackgroundEdgeTouchesMainSubjectContour() {
+        val cup = DetectedSubjectInput(0.32, 0.32, 0.62, 0.70, "Cup", 0.93)
+        val wallEdge = DetectedSubjectInput(0.40, 0.08, 0.54, 0.31, "Wall", 0.96)
+        val result = SubjectCompositionAnalyzer.analyze(listOf(wallEdge, cup))
+        assertEquals("Cup", result?.label)
+        assertEquals(1, result?.backgroundDistractionCount)
+        assertTrue(result?.backgroundDistractionWarning == true)
+        assertTrue(result?.guidance?.contains("배경 물체") == true)
+    }
+
+    @Test fun ignoresDistantBackgroundObjectWhenCheckingTangencies() {
+        val cup = DetectedSubjectInput(0.30, 0.32, 0.60, 0.70, "Cup", 0.93)
+        val plant = DetectedSubjectInput(0.82, 0.08, 0.96, 0.28, "Plant", 0.90)
+        val result = SubjectCompositionAnalyzer.analyze(listOf(cup, plant))
+        assertEquals(0, result?.backgroundDistractionCount)
+        assertTrue(result?.backgroundDistractionWarning == false)
+    }
+
 }
