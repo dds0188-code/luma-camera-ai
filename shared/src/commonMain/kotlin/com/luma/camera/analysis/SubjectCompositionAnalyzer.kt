@@ -174,7 +174,7 @@ object SubjectCompositionAnalyzer {
                 candidate.centerX - chosen.centerX,
                 candidate.centerY - chosen.centerY
             ) <= GROUP_DISTANCE
-        }.filter { it === chosen || (it.area <= 0.55 && semanticRelevance(it.subject.label, intent) >= 0.8) }
+        }.filter { it === chosen || (it.confidence >= 0.45 && it.area <= 0.55 && semanticRelevance(it.subject.label, intent) >= 0.8) }
         val groupLeft = groupMembers.minOf { it.subject.left }
         val groupTop = groupMembers.minOf { it.subject.top }
         val groupRight = groupMembers.maxOf { it.subject.right }
