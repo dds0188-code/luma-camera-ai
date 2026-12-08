@@ -261,6 +261,12 @@ private fun LumaCameraApplication() {
         aiCompositionScore = 0
         aiDetectionConfidence = 0.0
         aiEdgeClearance = 0.0
+        aiGuideAreaRatio = 0.0
+        aiGuideMissedFrames = 0
+        aiGuideSubjectCount = 0
+        aiGuideSubjectLabel = null
+        aiGuideTargetLocked = false
+        faceArea = 0.0
     }
     LaunchedEffect(lensFacing) {
         previousSubjectMotionObservation = null
