@@ -304,7 +304,14 @@ object SubjectCompositionAnalyzer {
     private fun semanticRelevance(label: String?, intent: ShootingIntent?): Double {
         val normalized = label?.lowercase()?.trim()?.replace('_', ' ') ?: return 1.0
         val words = normalized.split(" ").filter { it.isNotBlank() }.toSet()
-        fun matches(vararg terms: String) = normalized in terms || words.any { it in terms }
+        // ML Kit can return multi-word labels (for example "ice cream" or
+        // "hot dog"). Match complete phrases as well as individual tokens.
+        fun matches(vararg terms: String): Boolean {
+            val padded = " $normalized "
+            return terms.any { term ->
+                if (' ' in term) padded.contains(" $term ") else term in words
+            }
+        }
         val background = matches(
             "wall", "floor", "ceiling", "table", "road", "sky", "building",
             "window", "door", "furniture", "room", "curtain", "cabinet",
@@ -315,7 +322,9 @@ object SubjectCompositionAnalyzer {
             "food", "dish", "plate", "bowl", "cup", "coffee", "drink", "beverage",
             "bottle", "cake", "pizza", "sandwich", "fruit", "meal", "dessert",
             "bread", "pastry", "sushi", "salad", "cutlery", "spoon", "fork",
-            "tableware", "drinkware", "ice cream", "hot dog", "baked goods"
+            "tableware", "drinkware", "ice cream", "hot dog", "baked goods",
+            "espresso", "latte", "cappuccino", "tea", "mug", "glass", "teapot",
+            "croissant", "donut", "cookie", "waffle", "pancake"
         )
         val landscape = matches(
             "mountain", "tree", "plant", "forest", "lake", "water", "river",
