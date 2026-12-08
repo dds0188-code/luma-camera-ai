@@ -309,7 +309,7 @@ class GuidedShootingDirectorTest {
     }
 
     @Test fun compositionFallbackAcquiresFirstReliableSubjectTargetOnce() {
-        val landscape = input(x = 0.50, y = 0.50, pitch = 0.0, detected = false).copy(
+        val landscape = input(x = 0.50, y = 0.50, pitch = 0.0, area = 0.12, detected = false).copy(
             intent = ShootingIntent.LANDSCAPE
         )
         var state = GuidedShootingDirector.start(landscape)
