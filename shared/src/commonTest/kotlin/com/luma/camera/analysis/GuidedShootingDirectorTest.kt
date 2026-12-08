@@ -305,6 +305,6 @@ class GuidedShootingDirectorTest {
 
         val level = architecture.copy(horizonTiltDegrees = 0.7)
         repeat(3) { state = GuidedShootingDirector.advance(state, level) }
-        assertEquals(GuidedStage.ZOOM, state.stage)
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
     }
 }
