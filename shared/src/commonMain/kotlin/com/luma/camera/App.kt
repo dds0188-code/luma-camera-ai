@@ -109,6 +109,8 @@ fun App(
     adviceLines: List<String> = emptyList(),
     suggestedZoomRatio: Float? = null,
     onApplySuggestedZoom: (Float) -> Unit = {},
+    suggestedExposureIndex: Int? = null,
+    onApplySuggestedExposure: (Int) -> Unit = {},
     photoQualitySummary: String = "",
     photoQualityLines: List<String> = emptyList(),
     cameraCapabilitySummary: String = "",
