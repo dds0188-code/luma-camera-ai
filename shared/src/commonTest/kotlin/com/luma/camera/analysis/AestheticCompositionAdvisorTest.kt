@@ -221,6 +221,42 @@ class AestheticCompositionAdvisorTest {
         assertTrue(!advice.guidance.contains("위로 살짝"))
     }
 
+    @Test fun nearTargetSubjectDoesNotReceiveMicroCorrectionDirections() {
+        val advice = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.FOOD,
+            centerX = 0.43,
+            centerY = 0.59,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.10,
+            confidence = 0.96,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false
+        )
+        assertTrue(!advice.guidance.contains("카메라를 왼쪽으로"))
+        assertTrue(!advice.guidance.contains("카메라를 오른쪽으로"))
+        assertTrue(!advice.guidance.contains("위로 살짝"))
+        assertTrue(!advice.guidance.contains("아래로 살짝"))
+    }
+
+    @Test fun staleMovementCueIsAbsentWhenDetectionConfidenceDrops() {
+        val advice = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.FOOD,
+            centerX = 0.20,
+            centerY = 0.80,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.10,
+            confidence = 0.20,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false
+        )
+        assertTrue(!advice.guidance.contains("카메라를 왼쪽으로"))
+        assertTrue(!advice.guidance.contains("카메라를 오른쪽으로"))
+        assertTrue(!advice.guidance.contains("위로 살짝"))
+        assertTrue(!advice.guidance.contains("아래로 살짝"))
+    }
+
     @Test fun frameEdgeAndBackgroundDistractionsReduceScore() {
         val clean = AestheticCompositionAdvisor.evaluate(
             intent = ShootingIntent.ARCHITECTURE,
