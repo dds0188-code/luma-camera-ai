@@ -1392,7 +1392,7 @@ private fun CameraPreview(
                                             val compared = scoredShots.size
                                             val failureText = if (failedCount > 0) " · 분석 실패 ${failedCount}장" else ""
                                             val bestLabel = if (totalShots > 1) "추천 ${selection.bestShotNumber}번 사진" else "촬영 사진"
-                                            onPhotoQualitySummary("$bestLabel · 종합 ${best.score}점 · 노출 ${best.exposureScore}점 · 명암 ${best.contrastScore}점 · 디테일 ${best.detailScore}점")
+                                            onPhotoQualitySummary("$bestLabel · 종합 ${best.score}점 · 선명도 ${best.sharpnessScore}점 · 노출 ${best.exposureScore}점")
                                             onPhotoQualityLines(
                                                 listOf("총 ${totalShots}장 중 ${compared}장 비교 완료$failureText") + best.suggestions
                                             )
@@ -1426,6 +1426,7 @@ private fun CameraPreview(
                         onCaptureStatus("카운트다운 또는 촬영이 이미 진행 중입니다.")
                     } else {
                         isCapturing = true
+                        burstSavedUris.clear()
                         val safeDelay = CaptureTimerOptions.normalize(delaySeconds)
                         val burstCount = CaptureBurstOptions.normalize(requestedBurstCount)
                         if (safeDelay == 0) {
