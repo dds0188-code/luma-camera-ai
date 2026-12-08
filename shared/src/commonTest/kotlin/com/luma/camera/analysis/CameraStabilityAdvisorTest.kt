@@ -37,7 +37,7 @@ class CameraStabilityAdvisorTest {
     }
 
     @Test fun rmsIgnoresInvalidValues() {
-        assertEquals(5.0, CameraStabilityAdvisor.rms(listOf(3.0, 4.0, Double.NaN)))
+        assertEquals(kotlin.math.sqrt(12.5), CameraStabilityAdvisor.rms(listOf(3.0, 4.0, Double.NaN))!!, 0.000001)
         assertNull(CameraStabilityAdvisor.rms(listOf(Double.NaN, Double.POSITIVE_INFINITY)))
     }
 }
