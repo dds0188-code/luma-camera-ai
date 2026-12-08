@@ -54,6 +54,7 @@ class PhotoQualityAnalyzerTest {
             PhotoQualityInput(5, 5, List(25) { index -> if ((index + index / 5) % 2 == 0) 30 else 220 })
         )
         assertTrue(textured.detailScore > flat.detailScore)
+        assertTrue(textured.sharpnessScore > flat.sharpnessScore)
         assertTrue(textured.contrastScore > flat.contrastScore)
     }
 }
