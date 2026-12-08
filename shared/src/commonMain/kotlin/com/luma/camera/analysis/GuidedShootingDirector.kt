@@ -93,7 +93,7 @@ object GuidedShootingDirector {
         val satisfied = when (previous.stage) {
             GuidedStage.ANGLE -> abs(safePitch - targetPitch) <= pitchTolerance &&
                 (!levelScene || roll <= 2.0) &&
-                (input.intent != ShootingIntent.FOOD || reliableSubject)
+                (input.intent != ShootingIntent.FOOD && input.intent != ShootingIntent.PORTRAIT || reliableSubject)
             GuidedStage.ZOOM -> targetZoomExisting == null || abs(safeZoom - targetZoomExisting) <= 0.10f
             GuidedStage.COMPOSITION -> reliableSubject &&
                 abs(centerX - previous.targetCenterX) <= 0.075 &&
