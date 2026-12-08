@@ -230,6 +230,7 @@ private fun LumaCameraApplication() {
     var subjectMotionSpeedPerSecond by remember { mutableStateOf<Double?>(null) }
     var aiCompositionScore by remember { mutableStateOf(0) }
     var aiDetectionConfidence by remember { mutableStateOf(0.0) }
+    var faceTrackStability by remember { mutableStateOf<SubjectTrackStabilityState?>(null) }
     var aiEdgeClearance by remember { mutableStateOf(0.0) }
     var cameraCapabilitySummary by remember { mutableStateOf("카메라 지원 기능 확인 중…") }
     var sceneRecognitionSummary by remember { mutableStateOf("온디바이스 장면 분석 준비 중…") }
@@ -260,6 +261,7 @@ private fun LumaCameraApplication() {
         suggestedExposureIndex = null
         aiCompositionScore = 0
         aiDetectionConfidence = 0.0
+        faceTrackStability = null
         aiEdgeClearance = 0.0
         aiGuideAreaRatio = 0.0
         aiGuideMissedFrames = 0
@@ -377,7 +379,7 @@ private fun LumaCameraApplication() {
             subjectAspectRatio = if (shootingIntent == ShootingIntent.PORTRAIT) 0.75 else aiGuideAspectRatio,
             horizonTiltDegrees = horizonTilt.toDouble(),
             visibleSubjectCount = aiGuideSubjectCount,
-            detectionConfidence = if (shootingIntent == ShootingIntent.PORTRAIT) 0.99 else aiDetectionConfidence
+            detectionConfidence = aiDetectionConfidence
         )
         val previous = guidedShootingState ?: GuidedShootingDirector.start(guidedInput)
         guidedShootingState = GuidedShootingDirector.advance(previous, guidedInput)
@@ -721,6 +723,13 @@ private fun LumaCameraApplication() {
                             DetectedSubjectInput(left, top, right, bottom, "Face", 0.99),
                             sourceAspectRatio, captureAspectRatioValue(captureAspectRatio)
                         )
+                        val faceTrack = SubjectTrackStabilityEstimator.update(
+                            previous = faceTrackStability,
+                            centerX = (mapped.left + mapped.right) / 2.0,
+                            centerY = (mapped.top + mapped.bottom) / 2.0,
+                            areaRatio = ((mapped.right - mapped.left) * (mapped.bottom - mapped.top)).coerceIn(0.0, 1.0)
+                        )
+                        faceTrackStability = faceTrack
                         val faceObservation = SubjectMotionObservation(
                             centerX = (mapped.left + mapped.right) / 2.0,
                             centerY = (mapped.top + mapped.bottom) / 2.0,
@@ -758,11 +767,11 @@ private fun LumaCameraApplication() {
                             suggestedExposureIndex = suggestion?.targetIndex
                         }
                         aiCompositionScore = 70
-                        aiDetectionConfidence = 0.99
+                        aiDetectionConfidence = faceTrack.confidence
                         aiEdgeClearance = minOf(mapped.left, mapped.top, 1.0 - mapped.right, 1.0 - mapped.bottom).coerceAtLeast(0.0)
                         faceGuidance = "얼굴 피사체 감지 · " + (stableFaceLighting?.guidance ?: "구도 분석 중")
                     },
-                    onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; subjectLightingCondition = null; exposureRecommendation = null; suggestedExposureIndex = null; previousSubjectMotionObservation = null; subjectMotionGuidance = ""; subjectMotionSpeedPerSecond = null; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
+                    onFaceLost = { guidedAnalysisFrame += 1L; faceTrackStability = null; aiDetectionConfidence = 0.0; faceArea = 0.0; aiGuideAreaRatio = 0.0; subjectLightingCondition = null; exposureRecommendation = null; suggestedExposureIndex = null; previousSubjectMotionObservation = null; subjectMotionGuidance = ""; subjectMotionSpeedPerSecond = null; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
                     onFocusPoint = { x, y -> focusPointX = x; focusPointY = y; focusPointVisible = true },
                     onDetectedSubjects = { subjects, sourceAspectRatio, lightingSamples, lightingWidth, lightingHeight, rotationDegrees, mirrorHorizontally ->
                         guidedAnalysisFrame += 1L
