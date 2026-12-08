@@ -10,6 +10,7 @@ class PhotoBurstSelectorTest {
         exposureScore = exposure,
         contrastScore = score,
         detailScore = detail,
+        sharpnessScore = detail,
         darkClippedRatio = 0.0,
         brightClippedRatio = 0.0,
         suggestions = emptyList()
@@ -30,6 +31,17 @@ class PhotoBurstSelectorTest {
 
     @Test
     fun detailBreaksOverallScoreTies() {
+        val selected = PhotoBurstSelector.select(
+            listOf(
+                BurstPhotoScore(1, quality(80, 55, 90)),
+                BurstPhotoScore(2, quality(80, 82, 75))
+            )
+        )
+        assertEquals(2, selected?.bestShotNumber)
+    }
+
+    @Test
+    fun sharpnessBreaksOverallScoreTies() {
         val selected = PhotoBurstSelector.select(
             listOf(
                 BurstPhotoScore(1, quality(80, 55, 90)),
