@@ -22,6 +22,7 @@ object PhotoBurstSelector {
 
         val ranked = valid.sortedWith(
             compareByDescending<BurstPhotoScore> { it.quality.score }
+                .thenByDescending { it.quality.sharpnessScore }
                 .thenByDescending { it.quality.detailScore }
                 .thenByDescending { it.quality.exposureScore }
                 .thenBy { it.shotNumber }
