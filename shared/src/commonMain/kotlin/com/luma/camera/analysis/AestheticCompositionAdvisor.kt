@@ -24,6 +24,10 @@ data class CompositionFrameMargins(
 )
 
 object AestheticCompositionAdvisor {
+    private const val MOVEMENT_DEAD_ZONE = 0.07
+    private const val MIN_MOVEMENT_CONFIDENCE = 0.45
+    private const val MIN_MOVEMENT_ERROR = 0.12
+
     fun evaluate(
         intent: ShootingIntent?,
         centerX: Double,
@@ -102,15 +106,15 @@ object AestheticCompositionAdvisor {
         // Translate the desired subject shift into the opposite camera movement:
         // panning right makes the scene move left in the preview, and tilting up
         // makes the scene move down. Keep a dead zone to avoid twitchy micro-directions.
-        val movementCue = if (geometryValid && safeConfidence >= 0.45 && placementError > 0.12) {
+        val movementCue = if (geometryValid && safeConfidence >= MIN_MOVEMENT_CONFIDENCE && placementError > MIN_MOVEMENT_ERROR) {
             val horizontal = when {
-                target.first - x > 0.07 -> "카메라를 왼쪽으로"
-                target.first - x < -0.07 -> "카메라를 오른쪽으로"
+                target.first - x > MOVEMENT_DEAD_ZONE -> "카메라를 왼쪽으로"
+                target.first - x < -MOVEMENT_DEAD_ZONE -> "카메라를 오른쪽으로"
                 else -> null
             }
             val vertical = when {
-                target.second - y > 0.07 -> "위로 살짝"
-                target.second - y < -0.07 -> "아래로 살짝"
+                target.second - y > MOVEMENT_DEAD_ZONE -> "위로 살짝"
+                target.second - y < -MOVEMENT_DEAD_ZONE -> "아래로 살짝"
                 else -> null
             }
             val directions = listOfNotNull(horizontal, vertical)
