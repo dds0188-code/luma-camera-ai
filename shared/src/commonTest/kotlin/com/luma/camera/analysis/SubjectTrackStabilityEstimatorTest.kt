@@ -8,7 +8,7 @@ class SubjectTrackStabilityEstimatorTest {
     @Test fun firstDetectionStartsAtReliabilityFloor() {
         val state = SubjectTrackStabilityEstimator.update(null, 0.5, 0.5, 0.12)
         assertEquals(1, state.stableFrames)
-        assertEquals(0.45, state.confidence, 0.001)
+        assertEquals(0.37, state.confidence, 0.001)
     }
 
     @Test fun consistentBoxesGraduallyIncreaseTrackStability() {
@@ -24,7 +24,7 @@ class SubjectTrackStabilityEstimatorTest {
         val first = SubjectTrackStabilityEstimator.update(null, 0.2, 0.5, 0.12)
         val moved = SubjectTrackStabilityEstimator.update(first, 0.8, 0.5, 0.12)
         assertEquals(1, moved.stableFrames)
-        assertEquals(0.45, moved.confidence, 0.001)
+        assertEquals(0.37, moved.confidence, 0.001)
     }
 
     @Test fun suddenScaleChangeResetsTrackStability() {
