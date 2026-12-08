@@ -830,6 +830,7 @@ private fun LumaCameraApplication() {
                                 aiGuideTargetLocked = false
                                 previousSubjectMotionObservation = null
                                 subjectMotionGuidance = ""
+                                subjectMotionSpeedPerSecond = null
                             }
                         }
                         if (result != null) {
@@ -1417,15 +1418,6 @@ private fun CameraPreview(
                                         }
                                     }
                                 )
-                            }
-                        },
-                        onFailure = { message ->
-                                        onPhotoQualitySummary("사진은 저장됐지만 분석하지 못했습니다.")
-                                        onPhotoQualityLines(listOf(message))
-                                        onCaptureStatus("사진 저장 완료 · 품질 분석은 실패했습니다.")
-                                    }
-                                )
-                                Log.i(TAG, "Photo saved: $uri")
                             }
                         },
                         onFailure = { message ->
