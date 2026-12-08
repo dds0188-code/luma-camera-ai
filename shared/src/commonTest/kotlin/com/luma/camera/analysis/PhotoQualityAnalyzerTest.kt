@@ -48,6 +48,16 @@ class PhotoQualityAnalyzerTest {
     }
 
     @Test
+    fun texturelessSceneDoesNotTriggerFalseBlurWarning() {
+        val result = PhotoQualityAnalyzer.analyze(
+            PhotoQualityInput(5, 5, List(25) { 128 })
+        )
+        assertEquals(50, result.sharpnessScore)
+        assertTrue(result.suggestions.none { it.contains("선명도가 낮게") })
+        assertTrue(result.suggestions.any { it.contains("질감이 단순해") })
+    }
+
+    @Test
     fun detailedTextureScoresHigherThanFlatImage() {
         val flat = PhotoQualityAnalyzer.analyze(PhotoQualityInput(5, 5, List(25) { 120 }))
         val textured = PhotoQualityAnalyzer.analyze(
