@@ -274,4 +274,37 @@ class GuidedShootingDirectorTest {
     }
 
 
+
+    @Test fun landscapeAngleCannotAdvanceWhenHorizonMeasurementIsUnavailable() {
+        val landscape = input(pitch = 0.0, area = 0.18).copy(
+            intent = ShootingIntent.LANDSCAPE,
+            horizonTiltDegrees = Double.NaN
+        )
+        var state = GuidedShootingDirector.start(landscape)
+        repeat(5) { state = GuidedShootingDirector.advance(state, landscape) }
+        assertEquals(GuidedStage.ANGLE, state.stage)
+        assertEquals(0, state.stableFrames)
+
+        val measured = landscape.copy(horizonTiltDegrees = 0.5)
+        repeat(3) { state = GuidedShootingDirector.advance(state, measured) }
+        assertEquals(GuidedStage.ZOOM, state.stage)
+    }
+
+    @Test fun architectureAngleWaitsForAvailableAndLevelHorizon() {
+        val architecture = input(pitch = 0.0).copy(
+            intent = ShootingIntent.ARCHITECTURE,
+            horizonTiltDegrees = Double.POSITIVE_INFINITY
+        )
+        var state = GuidedShootingDirector.start(architecture)
+        repeat(4) { state = GuidedShootingDirector.advance(state, architecture) }
+        assertEquals(GuidedStage.ANGLE, state.stage)
+
+        val tilted = architecture.copy(horizonTiltDegrees = 4.0)
+        repeat(4) { state = GuidedShootingDirector.advance(state, tilted) }
+        assertEquals(GuidedStage.ANGLE, state.stage)
+
+        val level = architecture.copy(horizonTiltDegrees = 0.7)
+        repeat(3) { state = GuidedShootingDirector.advance(state, level) }
+        assertEquals(GuidedStage.ZOOM, state.stage)
+    }
 }
