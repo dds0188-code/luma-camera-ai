@@ -335,4 +335,34 @@ class GuidedShootingDirectorTest {
         assertEquals(0.38, state.targetCenterY, 0.001)
     }
 
+
+    @Test fun acquiredCompositionTargetStaysLockedDuringTemporaryDetectionLoss() {
+        val base = input(x = 0.50, y = 0.50, pitch = 0.0, area = 0.12, detected = false).copy(
+            intent = ShootingIntent.LANDSCAPE
+        )
+        var state = GuidedShootingDirector.start(base)
+        repeat(3) { state = GuidedShootingDirector.advance(state, base) }
+        val acquired = base.copy(
+            subjectDetected = true,
+            detectionConfidence = 0.92,
+            subjectCenterX = 0.20,
+            subjectCenterY = 0.30
+        )
+        state = GuidedShootingDirector.advance(state, acquired)
+        assertEquals(0.38, state.targetCenterX, 0.001)
+        assertEquals(0.38, state.targetCenterY, 0.001)
+
+        val lost = acquired.copy(
+            subjectDetected = false,
+            detectionConfidence = 0.0,
+            subjectCenterX = 0.85,
+            subjectCenterY = 0.80
+        )
+        state = GuidedShootingDirector.advance(state, lost)
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        assertEquals(0.38, state.targetCenterX, 0.001)
+        assertEquals(0.38, state.targetCenterY, 0.001)
+        assertTrue(state.instruction.contains("주요 피사체"))
+    }
+
 }
