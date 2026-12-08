@@ -27,9 +27,15 @@ object AestheticCompositionAdvisor {
         overlapWarning: Boolean,
         grouped: Boolean
     ): AestheticCompositionAdvice {
-        val x = centerX.coerceIn(0.0, 1.0)
-        val y = centerY.coerceIn(0.0, 1.0)
-        val area = areaRatio.coerceIn(0.0, 1.0)
+        // Invalid detector geometry must never produce a confident-looking score.
+        val geometryValid = centerX.isFinite() && centerY.isFinite() &&
+            areaRatio.isFinite() && edgeClearanceRatio.isFinite() && confidence.isFinite()
+        val x = centerX.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.5
+        val y = centerY.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.5
+        val area = areaRatio.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
+        val edgeClearance = edgeClearanceRatio.takeIf { it.isFinite() }?.coerceIn(0.0, 0.5) ?: 0.0
+        val safeConfidence = confidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
+        val safeDistractionCount = backgroundDistractionCount.coerceAtLeast(0)
         val target = when (intent) {
             ShootingIntent.PORTRAIT -> if (x < 0.5) 0.38 to 0.42 else 0.62 to 0.42
             ShootingIntent.FOOD -> 0.50 to 0.54
@@ -52,21 +58,29 @@ object AestheticCompositionAdvisor {
             area < idealMin -> (25.0 * (area / idealMin.coerceAtLeast(0.001))).toInt()
             else -> (25.0 * (idealMax / area.coerceAtLeast(0.001))).toInt()
         }.coerceIn(0, 25)
-        val marginScore = (20.0 * (edgeClearanceRatio / 0.08).coerceIn(0.0, 1.0)).toInt()
-        val confidenceScore = (15.0 * confidence.coerceIn(0.0, 1.0)).toInt()
-        val clutterPenalty = (backgroundDistractionCount.coerceAtMost(3) * 3) +
+        val marginScore = (20.0 * (edgeClearance / 0.08).coerceIn(0.0, 1.0)).toInt()
+        val confidenceScore = (15.0 * safeConfidence).toInt()
+        val clutterPenalty = (safeDistractionCount.coerceAtMost(3) * 3) +
             (if (overlapWarning) 5 else 0)
-        val score = (placementScore + scaleScore + marginScore + confidenceScore + 10 -
+        val rawScore = (placementScore + scaleScore + marginScore + confidenceScore + 10 -
             clutterPenalty).coerceIn(0, 100)
+        // Weak or invalid detections can guide framing, but cannot certify composition quality.
+        val score = when {
+            !geometryValid -> rawScore.coerceAtMost(35)
+            safeConfidence < 0.45 -> rawScore.coerceAtMost(54)
+            else -> rawScore
+        }
         val grade = when {
+            !geometryValid || safeConfidence < 0.45 -> "분석 신뢰 부족"
             score >= 88 -> "매우 좋음"
             score >= 72 -> "좋음"
             score >= 55 -> "다듬기"
             else -> "재구성 추천"
         }
         val guidance = when {
+            !geometryValid || safeConfidence < 0.45 -> "피사체 인식이 불안정해 구도 점수를 확정할 수 없어요 · 카메라를 잠시 고정하고 대상을 다시 잡아주세요."
             confidence < 0.45 -> "인식이 불안정해요 · 카메라를 고정하고 피사체를 선명하게 잡아주세요."
-            edgeClearanceRatio < 0.035 -> "프레임 가장자리에 여백을 더 주세요 · 인스타그램 피드에서 답답하게 잘리지 않도록 한 걸음 물러나 보세요."
+            edgeClearance < 0.035 -> "프레임 가장자리에 여백을 더 주세요 · 인스타그램 피드에서 답답하게 잘리지 않도록 한 걸음 물러나 보세요."
             backgroundDistractionCount > 0 -> "배경 윤곽이 피사체에 붙어 보여요 · 좌우로 조금 이동해 배경을 정리해 보세요."
             overlapWarning -> "겹친 윤곽을 분리해 보세요 · 카메라 위치를 옆으로 바꾸면 입체감이 살아날 수 있어요."
             area < idealMin -> "피사체 존재감이 약해요 · 한 단계 가까이 가되 주변 여백은 남겨보세요."
