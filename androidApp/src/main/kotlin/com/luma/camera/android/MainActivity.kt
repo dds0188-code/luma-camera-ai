@@ -105,6 +105,8 @@ import com.luma.camera.analysis.SubjectLightingStabilizer
 import com.luma.camera.analysis.ExposureCompensationAdvisor
 import com.luma.camera.analysis.CaptureReadinessAdvisor
 import com.luma.camera.analysis.CaptureReadinessInput
+import com.luma.camera.analysis.CameraMotionSample
+import com.luma.camera.analysis.CameraStabilityAdvisor
 import com.luma.camera.analysis.SubjectTrackingSmoother
 import com.luma.camera.analysis.TrackingBox
 import com.luma.camera.analysis.ShootingIntent
@@ -255,32 +257,69 @@ private fun LumaCameraApplication() {
         zebraMarks = emptyList()
     }
 
+    var gyroMotionRms by remember { mutableStateOf(0.0) }
+    var linearMotionRms by remember { mutableStateOf(0.0) }
+    var motionSampleCount by remember { mutableStateOf(0) }
     val sensorManager = remember(context) { context.getSystemService(SensorManager::class.java) }
     DisposableEffect(sensorManager) {
-        val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        val rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        val gyroscope = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+        val linearAcceleration = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
         val listener = object : SensorEventListener {
             private val rotation = FloatArray(9)
             private val remapped = FloatArray(9)
             private val orientation = FloatArray(3)
+            private var gyroPower = 0.0
+            private var accelerationPower = 0.0
+            private var gyroSamples = 0
+            private var accelerationSamples = 0
             override fun onSensorChanged(event: SensorEvent) {
-                SensorManager.getRotationMatrixFromVector(rotation, event.values)
-                val displayRotation = (context.getSystemService(android.view.WindowManager::class.java)?.defaultDisplay?.rotation ?: Surface.ROTATION_0)
-                val axes = when (displayRotation) {
-                    Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
-                    Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
-                    Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
-                    else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
-                }
-                if (SensorManager.remapCoordinateSystem(rotation, axes.first, axes.second, remapped)) {
-                    SensorManager.getOrientation(remapped, orientation)
-                    cameraPitchDegrees = Math.toDegrees(orientation[1].toDouble()).toFloat().coerceIn(-90f, 90f)
-                    val degrees = Math.toDegrees(orientation[2].toDouble()).toFloat()
-                    horizonTilt = if (abs(degrees) > 90f) (if (degrees > 0) degrees - 180f else degrees + 180f) else degrees
+                when (event.sensor.type) {
+                    Sensor.TYPE_ROTATION_VECTOR -> {
+                        SensorManager.getRotationMatrixFromVector(rotation, event.values)
+                        val displayRotation = (context.getSystemService(android.view.WindowManager::class.java)?.defaultDisplay?.rotation ?: Surface.ROTATION_0)
+                        val axes = when (displayRotation) {
+                            Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
+                            Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
+                            Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
+                            else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
+                        }
+                        if (SensorManager.remapCoordinateSystem(rotation, axes.first, axes.second, remapped)) {
+                            SensorManager.getOrientation(remapped, orientation)
+                            cameraPitchDegrees = Math.toDegrees(orientation[1].toDouble()).toFloat().coerceIn(-90f, 90f)
+                            val degrees = Math.toDegrees(orientation[2].toDouble()).toFloat()
+                            horizonTilt = if (abs(degrees) > 90f) (if (degrees > 0) degrees - 180f else degrees + 180f) else degrees
+                        }
+                    }
+                    Sensor.TYPE_GYROSCOPE -> {
+                        val magnitude = kotlin.math.sqrt(
+                            event.values[0] * event.values[0] +
+                                event.values[1] * event.values[1] +
+                                event.values[2] * event.values[2]
+                        ).toDouble()
+                        gyroPower = if (gyroSamples == 0) magnitude * magnitude else gyroPower * 0.82 + magnitude * magnitude * 0.18
+                        gyroSamples = (gyroSamples + 1).coerceAtMost(1000)
+                        gyroMotionRms = kotlin.math.sqrt(gyroPower)
+                        motionSampleCount = minOf(gyroSamples, accelerationSamples)
+                    }
+                    Sensor.TYPE_LINEAR_ACCELERATION -> {
+                        val magnitude = kotlin.math.sqrt(
+                            event.values[0] * event.values[0] +
+                                event.values[1] * event.values[1] +
+                                event.values[2] * event.values[2]
+                        ).toDouble()
+                        accelerationPower = if (accelerationSamples == 0) magnitude * magnitude else accelerationPower * 0.82 + magnitude * magnitude * 0.18
+                        accelerationSamples = (accelerationSamples + 1).coerceAtMost(1000)
+                        linearMotionRms = kotlin.math.sqrt(accelerationPower)
+                        motionSampleCount = minOf(gyroSamples, accelerationSamples)
+                    }
                 }
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
-        if (sensor != null) sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        if (rotationSensor != null) sensorManager.registerListener(listener, rotationSensor, SensorManager.SENSOR_DELAY_UI)
+        if (gyroscope != null) sensorManager.registerListener(listener, gyroscope, SensorManager.SENSOR_DELAY_GAME)
+        if (linearAcceleration != null) sensorManager.registerListener(listener, linearAcceleration, SensorManager.SENSOR_DELAY_GAME)
         onDispose { sensorManager.unregisterListener(listener) }
     }
 
@@ -345,6 +384,15 @@ private fun LumaCameraApplication() {
         "$framingHint  ·  $tiltHint  ·  $compositionHint"
     }
 
+    val cameraStability = CameraStabilityAdvisor.evaluate(
+        CameraMotionSample(
+            angularVelocityRmsRadPerSec = gyroMotionRms,
+            linearAccelerationRmsMps2 = linearMotionRms,
+            sampleCount = motionSampleCount
+        )
+    )
+    val motionSensorsAvailable = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null &&
+        sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION) != null
     val captureReadiness = CaptureReadinessAdvisor.evaluate(
         CaptureReadinessInput(
             subjectDetected = guidedSubjectDetected,
@@ -354,12 +402,14 @@ private fun LumaCameraApplication() {
             horizonTiltDegrees = horizonTilt.toDouble(),
             stableFrames = if (guidedShootingState?.stage == GuidedStage.READY) 3 else guidedShootingState?.stableFrames ?: 0,
             levelScene = shootingIntent == ShootingIntent.LANDSCAPE || shootingIntent == ShootingIntent.ARCHITECTURE,
-            lightingCondition = subjectLightingCondition
+            lightingCondition = subjectLightingCondition,
+            cameraStable = if (motionSensorsAvailable && motionSampleCount >= 4) cameraStability.stable else null
         )
     )
     val adviceLines = buildList {
         addAll(if (guidedShootingState?.stage == GuidedStage.READY) listOf("최종 점검: 초점·노출·수평·배경 가장자리") else sceneAdvice.recommendations.filterNot { it.contains("추천 배율") })
         exposureRecommendation?.let { add(it) }
+        if (motionSensorsAvailable && motionSampleCount >= 4 && !cameraStability.stable) add(cameraStability.recommendation)
         if (captureReadiness.ready) add("촬영 준비 완료 · 현재 피사체와 구도가 안정적이에요.")
         else addAll(captureReadiness.issues.take(3))
     }.distinct().take(5)
