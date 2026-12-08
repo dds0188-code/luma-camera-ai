@@ -31,8 +31,8 @@ object SubjectTrackStabilityEstimator {
             hypot(x - previous.centerX, y - previous.centerY) <= 0.12 &&
             areaScale in 0.5..2.0
         val frames = if (continuous) (previous!!.stableFrames + 1).coerceAtMost(6) else 1
-        // First observation starts at the director's 0.45 reliability floor;
-        // repeated spatially consistent observations raise confidence gradually.
+        // A first observation intentionally remains below the director's 0.45
+        // reliability floor; repeated consistent frames raise confidence gradually.
         val confidence = (0.37 + (frames - 1) * 0.096).coerceAtMost(0.85)
         return SubjectTrackStabilityState(x, y, area, frames, confidence)
     }
