@@ -146,6 +146,33 @@ class AestheticCompositionAdvisorTest {
         assertTrue(balanced.score > unbalanced.score)
     }
 
+    @Test fun invalidDirectionalMarginsFallBackToScalarEdgeClearance() {
+        val withoutMargins = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.FOOD,
+            centerX = 0.50,
+            centerY = 0.54,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.08,
+            confidence = 0.95,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false
+        )
+        val invalidMargins = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.FOOD,
+            centerX = 0.50,
+            centerY = 0.54,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.08,
+            confidence = 0.95,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false,
+            frameMargins = CompositionFrameMargins(-0.2, 0.08, 0.08, 0.08)
+        )
+        assertEquals(withoutMargins.score, invalidMargins.score)
+    }
+
     @Test fun frameEdgeAndBackgroundDistractionsReduceScore() {
         val clean = AestheticCompositionAdvisor.evaluate(
             intent = ShootingIntent.ARCHITECTURE,
