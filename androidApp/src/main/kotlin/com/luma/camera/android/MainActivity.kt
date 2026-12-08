@@ -112,6 +112,8 @@ import com.luma.camera.analysis.CameraStabilityAdvisor
 import com.luma.camera.analysis.SubjectTrackingSmoother
 import com.luma.camera.analysis.SubjectMotionAnalyzer
 import com.luma.camera.analysis.SubjectMotionObservation
+import com.luma.camera.analysis.NightShootingAdvisor
+import com.luma.camera.analysis.NightShootingInput
 import com.luma.camera.analysis.TrackingBox
 import com.luma.camera.analysis.ShootingIntent
 import java.text.SimpleDateFormat
@@ -225,6 +227,7 @@ private fun LumaCameraApplication() {
     var suggestedExposureIndex by remember { mutableStateOf<Int?>(null) }
     var subjectMotionGuidance by remember { mutableStateOf("") }
     var previousSubjectMotionObservation by remember { mutableStateOf<SubjectMotionObservation?>(null) }
+    var subjectMotionSpeedPerSecond by remember { mutableStateOf<Double?>(null) }
     var aiCompositionScore by remember { mutableStateOf(0) }
     var aiDetectionConfidence by remember { mutableStateOf(0.0) }
     var aiEdgeClearance by remember { mutableStateOf(0.0) }
@@ -416,6 +419,14 @@ private fun LumaCameraApplication() {
         addAll(if (guidedShootingState?.stage == GuidedStage.READY) listOf("최종 점검: 초점·노출·수평·배경 가장자리") else sceneAdvice.recommendations.filterNot { it.contains("추천 배율") })
         exposureRecommendation?.let { add(it) }
         subjectMotionGuidance.takeIf { it.isNotBlank() }?.let { add(it) }
+        NightShootingAdvisor.evaluate(
+            NightShootingInput(
+                lowLight = subjectLightingCondition == "피사체 어두움",
+                subjectMotionSpeedPerSecond = subjectMotionSpeedPerSecond,
+                cameraStable = if (motionSensorsAvailable && motionSampleCount >= 4) cameraStability.stable else null,
+                manualExposureEnabled = manualExposureEnabled
+            )
+        )?.guidance?.let { add(it) }
         if (motionSensorsAvailable && motionSampleCount >= 4 && !cameraStability.stable) add(cameraStability.recommendation)
         if (captureReadiness.ready) add("촬영 준비 완료 · 현재 피사체와 구도가 안정적이에요.")
         else addAll(captureReadiness.issues.take(3))
@@ -694,6 +705,7 @@ private fun LumaCameraApplication() {
                         }
                         previousSubjectMotionObservation = faceObservation
                         subjectMotionGuidance = faceMotion?.recommendation.orEmpty()
+                        subjectMotionSpeedPerSecond = faceMotion?.normalizedSpeedPerSecond
                         val mappedX = (mapped.left + mapped.right) / 2.0
                         val mappedY = (mapped.top + mapped.bottom) / 2.0
                         val mappedArea = ((mapped.right - mapped.left) * (mapped.bottom - mapped.top)).coerceIn(0.0, 1.0)
@@ -724,7 +736,7 @@ private fun LumaCameraApplication() {
                         aiEdgeClearance = minOf(mapped.left, mapped.top, 1.0 - mapped.right, 1.0 - mapped.bottom).coerceAtLeast(0.0)
                         faceGuidance = "얼굴 피사체 감지 · " + (stableFaceLighting?.guidance ?: "구도 분석 중")
                     },
-                    onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; subjectLightingCondition = null; exposureRecommendation = null; suggestedExposureIndex = null; previousSubjectMotionObservation = null; subjectMotionGuidance = ""; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
+                    onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; subjectLightingCondition = null; exposureRecommendation = null; suggestedExposureIndex = null; previousSubjectMotionObservation = null; subjectMotionGuidance = ""; subjectMotionSpeedPerSecond = null; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
                     onFocusPoint = { x, y -> focusPointX = x; focusPointY = y; focusPointVisible = true },
                     onDetectedSubjects = { subjects, sourceAspectRatio, lightingSamples, lightingWidth, lightingHeight, rotationDegrees, mirrorHorizontally ->
                         guidedAnalysisFrame += 1L
@@ -765,9 +777,11 @@ private fun LumaCameraApplication() {
                                 }
                                 previousSubjectMotionObservation = observation
                                 subjectMotionGuidance = motion?.recommendation.orEmpty()
+                                subjectMotionSpeedPerSecond = motion?.normalizedSpeedPerSecond
                             } ?: run {
                                 previousSubjectMotionObservation = null
                                 subjectMotionGuidance = ""
+                                subjectMotionSpeedPerSecond = null
                             }
                             aiCompositionScore = result.compositionScore
                             aiDetectionConfidence = result.detectionConfidence
