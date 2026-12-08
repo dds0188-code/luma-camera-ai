@@ -173,6 +173,54 @@ class AestheticCompositionAdvisorTest {
         assertEquals(withoutMargins.score, invalidMargins.score)
     }
 
+    @Test fun givesStableOppositeCameraPanAndTiltDirectionsForOffCenterFood() {
+        val advice = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.FOOD,
+            centerX = 0.30,
+            centerY = 0.72,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.10,
+            confidence = 0.94,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false
+        )
+        assertTrue(advice.guidance.contains("카메라를 왼쪽으로"))
+        assertTrue(advice.guidance.contains("아래로 살짝"))
+    }
+
+    @Test fun reversesCameraMovementWhenSubjectIsOnOppositeSideOfTarget() {
+        val advice = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.FOOD,
+            centerX = 0.70,
+            centerY = 0.30,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.10,
+            confidence = 0.94,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false
+        )
+        assertTrue(advice.guidance.contains("카메라를 오른쪽으로"))
+        assertTrue(advice.guidance.contains("위로 살짝"))
+    }
+
+    @Test fun weakDetectionDoesNotReceivePreciseCameraMovementDirections() {
+        val advice = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.FOOD,
+            centerX = 0.30,
+            centerY = 0.72,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.10,
+            confidence = 0.35,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false
+        )
+        assertTrue(!advice.guidance.contains("카메라를 왼쪽으로"))
+        assertTrue(!advice.guidance.contains("위로 살짝"))
+    }
+
     @Test fun frameEdgeAndBackgroundDistractionsReduceScore() {
         val clean = AestheticCompositionAdvisor.evaluate(
             intent = ShootingIntent.ARCHITECTURE,
