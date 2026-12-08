@@ -52,4 +52,20 @@ class CaptureReadinessAdvisorTest {
         assertFalse(result.ready)
         assertTrue(result.issues.any { it.contains("디테일") })
     }
+    @Test fun detectedCameraShakeBlocksReadiness() {
+        val result = CaptureReadinessAdvisor.evaluate(goodInput().copy(cameraStable = false))
+        assertFalse(result.ready)
+        assertTrue(result.issues.any { it.contains("흔들림") })
+    }
+
+    @Test fun unavailableMotionSensorsDoNotBlockReadiness() {
+        val result = CaptureReadinessAdvisor.evaluate(goodInput().copy(cameraStable = null))
+        assertTrue(result.ready)
+    }
+
+    @Test fun stableCameraKeepsReadinessWhenOtherChecksPass() {
+        val result = CaptureReadinessAdvisor.evaluate(goodInput().copy(cameraStable = true))
+        assertTrue(result.ready)
+    }
+
 }
