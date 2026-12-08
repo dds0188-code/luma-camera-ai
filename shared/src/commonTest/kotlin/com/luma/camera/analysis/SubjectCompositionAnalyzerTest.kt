@@ -194,6 +194,19 @@ class SubjectCompositionAnalyzerTest {
         assertEquals("Building", result?.label)
     }
 
+    @Test fun weakNearbyDetectionDoesNotExpandGroupedCompositionBounds() {
+        val cup = DetectedSubjectInput(0.30, 0.34, 0.52, 0.68, "Cup", 0.92)
+        val weakPlate = DetectedSubjectInput(0.53, 0.34, 0.78, 0.70, "Plate", 0.30)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(cup, weakPlate), previousCenterX = 0.41, previousCenterY = 0.51,
+            previousLabel = "Cup", intent = ShootingIntent.FOOD
+        )
+        assertEquals("Cup", result?.label)
+        assertEquals(0, result?.secondarySubjectCount)
+        assertEquals(0.30, result?.left ?: -1.0, 0.001)
+        assertEquals(0.52, result?.right ?: -1.0, 0.001)
+    }
+
     @Test fun weakConfidenceSceneCandidatesDoNotDisplaceReliableSubject() {
         val cup = DetectedSubjectInput(0.30, 0.30, 0.62, 0.72, "Cup", 0.72)
         val weakFood = DetectedSubjectInput(0.05, 0.05, 0.95, 0.95, "Pizza", 0.21)
