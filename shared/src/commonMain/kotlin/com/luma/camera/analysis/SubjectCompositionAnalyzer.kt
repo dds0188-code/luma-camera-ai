@@ -143,7 +143,7 @@ object SubjectCompositionAnalyzer {
         val py = previousCenterY?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
         val priorLabel = previousLabel?.trim()?.takeIf { it.isNotEmpty() }
 
-        val chosen = valid.maxByOrNull { candidate ->
+        fun candidateScore(candidate: Candidate): Double {
             val sizeScore = sqrt(candidate.area)
             val confidenceScore = 0.55 + candidate.confidence * 0.45
             val centrality = 1.0 - (kotlin.math.hypot(candidate.centerX - 0.5, candidate.centerY - 0.5) / 0.707)
@@ -157,16 +157,34 @@ object SubjectCompositionAnalyzer {
             }
             val distance = if (px == null || py == null) 0.0
                 else kotlin.math.hypot(candidate.centerX - px, candidate.centerY - py)
+            // Continuity is deliberately stronger than a simple nearest-box bonus:
+            // a larger background detection must not steal the guide on one noisy frame.
             val continuity = if (px == null || py == null) 1.0
-                else 0.28 + 0.72 * exp(-distance * 6.0)
+                else 0.12 + 0.88 * exp(-distance * 8.0)
             val labelAffinity = when {
                 priorLabel == null || candidate.subject.label == null -> 1.0
-                candidate.subject.label.equals(priorLabel, ignoreCase = true) -> 1.32
-                else -> 0.72
+                candidate.subject.label.equals(priorLabel, ignoreCase = true) -> 1.55
+                else -> 0.58
             }
-            sizeScore * confidenceScore * centrality * areaPenalty * continuity *
-                labelAffinity * semanticRelevance(candidate.subject.label, intent)
-        } ?: return null
+            return sizeScore * confidenceScore * centrality * areaPenalty *
+                continuity * labelAffinity * semanticRelevance(candidate.subject.label, intent)
+        }
+
+        val ranked = valid.map { it to candidateScore(it) }
+        val best = ranked.maxByOrNull { it.second } ?: return null
+        // Hysteresis: retain a nearby, reasonably reliable incumbent unless a challenger
+        // is substantially better. This prevents one-frame target flips between a subject
+        // and a larger wall/table/sky detection while still allowing a real reframing.
+        val incumbent = if (px != null && py != null) {
+            ranked.filter { (candidate, _) ->
+                kotlin.math.hypot(candidate.centerX - px, candidate.centerY - py) <= 0.22 &&
+                    (priorLabel == null || candidate.subject.label == null ||
+                        candidate.subject.label.equals(priorLabel, ignoreCase = true))
+            }.maxByOrNull { it.second }
+        } else null
+        val chosen = if (incumbent != null && incumbent.first !== best.first &&
+            incumbent.first.confidence >= 0.45 && best.second < incumbent.second * 1.55
+        ) incumbent.first else best.first
 
         // Nearby detections form one composition only when spatially coherent.
         val groupMembers = valid.filter { candidate ->
