@@ -349,11 +349,11 @@ object SubjectCompositionAnalyzer {
                 else -> 0.94
             }
             ShootingIntent.ARCHITECTURE -> when {
-                architecture -> 1.42
-                landscape -> 0.92
-                people -> 0.66
-                background -> 0.78
-                else -> 0.94
+                architecture -> 1.85
+                landscape -> 0.78
+                people -> 0.58
+                background -> 0.48
+                else -> 0.90
             }
             null -> when {
                 background -> 0.48
