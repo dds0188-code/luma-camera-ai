@@ -190,7 +190,7 @@ object SubjectCompositionAnalyzer {
         // distracting tangent (for example, a wall edge appearing to grow from a cup).
         // This is a 2D bounding-box cue only; it does not claim depth or segmentation.
         val backgroundDistractors = valid.filter { candidate ->
-            candidate !== chosen && candidate !in groupMembers && candidate.area <= 0.55 &&
+            candidate !== chosen && candidate !in groupMembers && candidate.confidence >= 0.45 && candidate.area <= 0.55 &&
                 isEdgeTangent(chosen, candidate)
         }
         val edgeClearance = minOf(groupLeft, 1.0 - groupRight, groupTop, 1.0 - groupBottom)
