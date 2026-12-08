@@ -188,13 +188,15 @@ object SubjectCompositionAnalyzer {
             incumbent.first.confidence >= 0.45 && best.second < incumbent.second * 1.55
         ) incumbent.first else best.first
 
-        // Nearby detections form one composition only when spatially coherent.
+        // Nearby detections form one composition only when both spatially coherent
+        // and semantically compatible with the active scene. A lamp near a coffee cup,
+        // for example, is background context rather than a second food subject.
         val groupMembers = valid.filter { candidate ->
             candidate === chosen || kotlin.math.hypot(
                 candidate.centerX - chosen.centerX,
                 candidate.centerY - chosen.centerY
             ) <= GROUP_DISTANCE
-        }.filter { it === chosen || (it.confidence >= 0.45 && it.area <= 0.55 && semanticRelevance(it.subject.label, intent) >= 0.8) }
+        }.filter { it === chosen || (it.confidence >= 0.45 && it.area <= 0.55 && semanticRelevance(it.subject.label, intent) >= 1.20) }
         val groupLeft = groupMembers.minOf { it.subject.left }
         val groupTop = groupMembers.minOf { it.subject.top }
         val groupRight = groupMembers.maxOf { it.subject.right }
