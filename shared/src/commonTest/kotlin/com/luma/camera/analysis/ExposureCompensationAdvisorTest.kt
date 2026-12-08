@@ -20,7 +20,8 @@ class ExposureCompensationAdvisorTest {
 
     @Test fun recommendationIsClampedToCameraRange() {
         assertNull(ExposureCompensationAdvisor.recommend("피사체 역광", 4, -4, 4))
-        assertEquals(3, ExposureCompensationAdvisor.recommend("피사체 하이라이트", -4, -4, 4)?.targetIndex)
+        assertEquals(-3, ExposureCompensationAdvisor.recommend("피사체 역광", -4, -4, 4)?.targetIndex)
+        assertEquals(3, ExposureCompensationAdvisor.recommend("피사체 하이라이트", 4, -4, 4)?.targetIndex)
     }
 
     @Test fun doesNotGuessExposureForNaturallyDarkSubjects() {
