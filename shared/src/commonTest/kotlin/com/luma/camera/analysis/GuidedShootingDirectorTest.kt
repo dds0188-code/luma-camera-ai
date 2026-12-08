@@ -287,7 +287,7 @@ class GuidedShootingDirectorTest {
 
         val measured = landscape.copy(horizonTiltDegrees = 0.5)
         repeat(3) { state = GuidedShootingDirector.advance(state, measured) }
-        assertEquals(GuidedStage.ZOOM, state.stage)
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
     }
 
     @Test fun architectureAngleWaitsForAvailableAndLevelHorizon() {
