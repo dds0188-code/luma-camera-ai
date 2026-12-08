@@ -376,7 +376,8 @@ private fun LumaCameraApplication() {
             subjectDetected = guidedSubjectDetected,
             subjectAspectRatio = if (shootingIntent == ShootingIntent.PORTRAIT) 0.75 else aiGuideAspectRatio,
             horizonTiltDegrees = horizonTilt.toDouble(),
-            visibleSubjectCount = aiGuideSubjectCount
+            visibleSubjectCount = aiGuideSubjectCount,
+            detectionConfidence = if (shootingIntent == ShootingIntent.PORTRAIT) 0.99 else aiDetectionConfidence
         )
         val previous = guidedShootingState ?: GuidedShootingDirector.start(guidedInput)
         guidedShootingState = GuidedShootingDirector.advance(previous, guidedInput)
