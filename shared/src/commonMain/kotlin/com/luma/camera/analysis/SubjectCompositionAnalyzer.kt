@@ -275,7 +275,13 @@ object SubjectCompositionAnalyzer {
             confidence = chosen.confidence,
             backgroundDistractionCount = backgroundDistractors.size,
             overlapWarning = overlapWarning,
-            grouped = secondary.isNotEmpty()
+            grouped = secondary.isNotEmpty(),
+            frameMargins = CompositionFrameMargins(
+                left = groupLeft,
+                top = groupTop,
+                right = 1.0 - groupRight,
+                bottom = 1.0 - groupBottom
+            )
         )
         val baseGuidance = if (recognitionUncertain) {
             "피사체 인식 신뢰도가 낮아요 · 카메라를 잠시 고정하고 대상을 더 크게 비춰 다시 분석해 보세요."
