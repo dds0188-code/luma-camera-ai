@@ -26,20 +26,43 @@ object SubjectTrackingSmoother {
         val next = sanitize(detected)
         if (previous == null) return next
         val old = sanitize(previous)
-        val trust = confidence.coerceIn(0.0, 1.0)
+        val trust = confidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
+        val oldWidth = (old.right - old.left).coerceAtLeast(0.005)
+        val oldHeight = (old.bottom - old.top).coerceAtLeast(0.005)
+        val nextWidth = (next.right - next.left).coerceAtLeast(0.005)
+        val nextHeight = (next.bottom - next.top).coerceAtLeast(0.005)
+        val widthScale = nextWidth / oldWidth
+        val heightScale = nextHeight / oldHeight
+        val sizeJump = maxOf(
+            maxOf(widthScale, 1.0 / widthScale),
+            maxOf(heightScale, 1.0 / heightScale)
+        )
         val distance = hypot(next.centerX - old.centerX, next.centerY - old.centerY)
-        val alpha = when {
+
+        // Separate center motion from box resizing. Detector boxes often breathe by a few
+        // pixels even when the subject is still; the overlay should not pulse with them.
+        val centerAlpha = when {
             distance > 0.30 && trust < 0.78 -> 0.12
             trust >= 0.85 -> 0.48
             trust >= 0.65 -> 0.36
             trust >= 0.45 -> 0.25
             else -> 0.16
         }
-        fun blend(a: Double, b: Double) = (a + (b - a) * alpha).coerceIn(0.0, 1.0)
-        val left = blend(old.left, next.left)
-        val top = blend(old.top, next.top)
-        val right = blend(old.right, next.right).coerceAtLeast(left + 0.005).coerceAtMost(1.0)
-        val bottom = blend(old.bottom, next.bottom).coerceAtLeast(top + 0.005).coerceAtMost(1.0)
+        val sizeAlpha = when {
+            sizeJump > 2.0 && trust < 0.85 -> minOf(centerAlpha, 0.10)
+            trust >= 0.85 -> 0.34
+            trust >= 0.65 -> 0.25
+            trust >= 0.45 -> 0.18
+            else -> 0.12
+        }
+        fun blend(a: Double, b: Double, alpha: Double) =
+            (a + (b - a) * alpha).coerceIn(0.0, 1.0)
+        val left = blend(old.left, next.left, centerAlpha * 0.72 + sizeAlpha * 0.28)
+        val top = blend(old.top, next.top, centerAlpha * 0.72 + sizeAlpha * 0.28)
+        val right = blend(old.right, next.right, centerAlpha * 0.72 + sizeAlpha * 0.28)
+            .coerceAtLeast(left + 0.005).coerceAtMost(1.0)
+        val bottom = blend(old.bottom, next.bottom, centerAlpha * 0.72 + sizeAlpha * 0.28)
+            .coerceAtLeast(top + 0.005).coerceAtMost(1.0)
         return TrackingBox(left, top, right, bottom)
     }
 
