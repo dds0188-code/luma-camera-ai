@@ -93,6 +93,21 @@ class GuidedShootingDirectorTest {
         assertTrue(state.instruction.contains("피사체"))
     }
 
+    @Test fun weakDetectionCannotTriggerZoomRecommendation() {
+        val portrait = input(detected = true, pitch = 0.0, area = 0.02, confidence = 0.30).copy(intent = ShootingIntent.PORTRAIT)
+        var state = GuidedShootingDirector.start(portrait)
+        repeat(3) { state = GuidedShootingDirector.advance(state, portrait) }
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        assertNull(state.targetZoomRatio)
+    }
+
+    @Test fun oneZoomRecommendationIsLimitedToTwoTimesCurrentMagnification() {
+        var state = GuidedShootingDirector.start(input(area = 0.012, maxZoom = 8f, pitch = 55.0))
+        repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.012, maxZoom = 8f, pitch = 55.0)) }
+        assertEquals(GuidedStage.ZOOM, state.stage)
+        assertEquals(2f, state.targetZoomRatio ?: Float.NaN)
+    }
+
     @Test fun recommendedZoomIsClampedToDeviceRange() {
         // A tight hardware zoom ceiling must clamp a strong recommendation.
         var state = GuidedShootingDirector.start(input(area = 0.02, maxZoom = 2f, pitch = 55.0))
