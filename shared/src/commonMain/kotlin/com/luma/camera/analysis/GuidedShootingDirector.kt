@@ -40,14 +40,16 @@ object GuidedShootingDirector {
     private const val REQUIRED_STABLE_FRAMES = 3
 
     fun start(input: GuidedShootingInput): GuidedShootingState {
-        val pitch = recommendedPitch(input)
-        val subjectBased = input.intent != ShootingIntent.FOOD || input.subjectDetected
+        val reliableSubject = input.subjectDetected &&
+            input.detectionConfidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)?.let { it >= 0.45 } == true
+        val pitch = if (input.intent == ShootingIntent.FOOD && !reliableSubject) 45.0 else recommendedPitch(input)
+        val subjectBased = input.intent != ShootingIntent.FOOD || reliableSubject
         return GuidedShootingState(
             stage = GuidedStage.ANGLE,
             targetPitchDegrees = pitch,
             targetCenterX = preferredCompositionTarget(input).first,
             targetCenterY = preferredCompositionTarget(input).second,
-            instruction = angleInstruction(input.intent, pitch, input.subjectDetected),
+            instruction = angleInstruction(input.intent, pitch, reliableSubject),
             targetDerivedFromSubject = subjectBased
         )
     }
