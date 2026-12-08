@@ -124,7 +124,7 @@ object GuidedShootingDirector {
         } else targetY
 
         val instruction = when (resolvedStage) {
-            GuidedStage.ANGLE -> angleInstruction(input.intent, targetPitch, input.subjectDetected)
+            GuidedStage.ANGLE -> angleInstruction(input.intent, targetPitch, reliableSubject)
             GuidedStage.ZOOM -> "2단계 · 각도 확인 완료 · 배율을 " + "%.1f".format(targetZoom ?: safeZoom) + "×에 맞춰보세요."
             GuidedStage.COMPOSITION -> if (!input.subjectDetected) {
                 "3단계 · 주요 피사체를 화면에 담아주세요. 안정적으로 인식되면 배치 위치를 안내합니다."
