@@ -316,4 +316,34 @@ class SubjectCompositionAnalyzerTest {
         assertEquals(cropped.right, restored.right)
     }
 
+    @Test fun foodModePrefersGenericFoodAndBeverageLabelsOverTablewareBackground() {
+        val table = DetectedSubjectInput(0.02, 0.08, 0.98, 0.94, "Table", 0.99)
+        val beverage = DetectedSubjectInput(0.34, 0.28, 0.68, 0.72, "Beverage", 0.86)
+        val result = SubjectCompositionAnalyzer.analyze(listOf(table, beverage), intent = ShootingIntent.FOOD)
+        assertEquals("Beverage", result?.label)
+    }
+
+    @Test fun landscapeModePrefersNaturalSceneLabelsOverArchitecture() {
+        val building = DetectedSubjectInput(0.04, 0.08, 0.96, 0.92, "Building", 0.99)
+        val mountain = DetectedSubjectInput(0.28, 0.20, 0.82, 0.78, "Mountain range", 0.84)
+        val result = SubjectCompositionAnalyzer.analyze(listOf(building, mountain), intent = ShootingIntent.LANDSCAPE)
+        assertEquals("Mountain range", result?.label)
+    }
+
+    @Test fun architectureModePrefersFacadeOverSkyAndPeople() {
+        val sky = DetectedSubjectInput(0.0, 0.0, 1.0, 0.48, "Sky", 0.99)
+        val person = DetectedSubjectInput(0.08, 0.18, 0.54, 0.92, "Person", 0.98)
+        val facade = DetectedSubjectInput(0.36, 0.08, 0.94, 0.94, "Facade", 0.85)
+        val result = SubjectCompositionAnalyzer.analyze(listOf(sky, person, facade), intent = ShootingIntent.ARCHITECTURE)
+        assertEquals("Facade", result?.label)
+    }
+
+    @Test fun lowConfidenceUnlabeledBoxCannotProvidePreciseCompositionAdvice() {
+        val result = SubjectCompositionAnalyzer.analyze(listOf(
+            DetectedSubjectInput(0.28, 0.24, 0.72, 0.78, null, 0.35)
+        ), intent = ShootingIntent.FOOD)
+        assertTrue(result?.recognitionUncertain == true)
+        assertTrue(result?.guidance?.contains("신뢰도가 낮아요") == true)
+    }
+
 }
