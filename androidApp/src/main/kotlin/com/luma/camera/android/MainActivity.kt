@@ -270,6 +270,8 @@ private fun LumaCameraApplication() {
         aiGuideSubjectCount = 0
         aiGuideSubjectLabel = null
         aiGuideTargetLocked = false
+        guidedShootingState = null
+        lastProcessedGuidanceFrame = guidedAnalysisFrame
         faceArea = 0.0
     }
     LaunchedEffect(lensFacing) {
@@ -295,6 +297,11 @@ private fun LumaCameraApplication() {
         lowLightBoostAction = null
         focusPeakingPoints = emptyList()
         zebraMarks = emptyList()
+        guidedShootingState = null
+        lastProcessedGuidanceFrame = guidedAnalysisFrame
+        aiGuideTargetLocked = false
+        aiGuideMissedFrames = 0
+        aiGuideAreaRatio = 0.0
     }
 
     var gyroMotionRms by remember { mutableStateOf(0.0) }
