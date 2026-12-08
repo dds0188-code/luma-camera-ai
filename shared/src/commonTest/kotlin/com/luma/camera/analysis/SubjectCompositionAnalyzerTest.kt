@@ -60,6 +60,32 @@ class SubjectCompositionAnalyzerTest {
         assertTrue((result?.centerX ?: 1.0) < 0.5)
     }
 
+    @Test fun keepsIncumbentWhenOneFrameChallengerIsOnlyMarginallyStronger() {
+        val incumbent = DetectedSubjectInput(0.28, 0.34, 0.48, 0.62, "Cup", 0.82)
+        val challenger = DetectedSubjectInput(0.58, 0.18, 0.92, 0.82, "Cup", 0.91)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(challenger, incumbent),
+            previousCenterX = 0.38,
+            previousCenterY = 0.48,
+            previousLabel = "Cup",
+            intent = ShootingIntent.FOOD
+        )
+        assertEquals("Cup", result?.label)
+        assertTrue((result?.centerX ?: 1.0) < 0.5)
+    }
+
+    @Test fun allowsTargetSwitchWhenPreviousSubjectDisappears() {
+        val newSubject = DetectedSubjectInput(0.62, 0.22, 0.90, 0.78, "Cup", 0.90)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(newSubject),
+            previousCenterX = 0.38,
+            previousCenterY = 0.48,
+            previousLabel = "Cup",
+            intent = ShootingIntent.FOOD
+        )
+        assertTrue((result?.centerX ?: 0.0) > 0.7)
+    }
+
     @Test fun rejectsHugeBackgroundBoxWhenChoosingInitialSubject() {
         val cup = DetectedSubjectInput(0.34, 0.32, 0.62, 0.70, "Cup", 0.94)
         val wall = DetectedSubjectInput(0.0, 0.0, 1.0, 1.0, "Wall", 0.99)
