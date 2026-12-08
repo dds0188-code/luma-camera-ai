@@ -1129,7 +1129,8 @@ private fun CameraPreview(
                                                     right = right,
                                                     bottom = (bounds.bottom / frameHeight).coerceIn(0.0, 1.0),
                                                     label = bestLabel?.text,
-                                                    confidence = bestLabel?.confidence?.toDouble() ?: 0.65
+                                                    // An unlabeled box has no class confidence; keep it below the director's reliability floor.
+                                                    confidence = bestLabel?.confidence?.toDouble() ?: 0.35
                                                 )
                                             }
                                             onDetectedSubjects(subjects, frameWidth / frameHeight, lightingSamples, 24, 14, rotation, lensFacing == CameraSelector.LENS_FACING_FRONT)
