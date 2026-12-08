@@ -350,9 +350,11 @@ object SubjectCompositionAnalyzer {
             }
             ShootingIntent.ARCHITECTURE -> when {
                 architecture -> 1.85
-                landscape -> 0.78
+                // Natural scenery labels (especially broad sky regions) should not
+                // outrank an actual facade just because their boxes are larger.
+                landscape -> 0.35
                 people -> 0.58
-                background -> 0.48
+                background -> 0.42
                 else -> 0.90
             }
             null -> when {
