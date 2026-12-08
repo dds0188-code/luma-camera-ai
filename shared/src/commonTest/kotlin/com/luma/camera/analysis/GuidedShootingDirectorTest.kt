@@ -116,6 +116,20 @@ class GuidedShootingDirectorTest {
         assertEquals(2f, state.targetZoomRatio ?: Float.NaN)
     }
 
+    @Test fun portraitAngleWaitsForReliableFaceDetection() {
+        val portrait = input(detected = false, pitch = 0.0, area = 0.0).copy(
+            intent = ShootingIntent.PORTRAIT
+        )
+        var state = GuidedShootingDirector.start(portrait)
+        repeat(4) { state = GuidedShootingDirector.advance(state, portrait) }
+        assertEquals(GuidedStage.ANGLE, state.stage)
+        assertEquals(0, state.stableFrames)
+
+        val weakFace = portrait.copy(subjectDetected = true, detectionConfidence = 0.30)
+        repeat(3) { state = GuidedShootingDirector.advance(state, weakFace) }
+        assertEquals(GuidedStage.ANGLE, state.stage)
+    }
+
     @Test fun lowConfidenceFoodDetectionCannotLockAngleOrAdvanceStage() {
         var state = GuidedShootingDirector.start(
             input(detected = true, pitch = 45.0, area = 0.08, aspect = 0.6, confidence = 0.30)
