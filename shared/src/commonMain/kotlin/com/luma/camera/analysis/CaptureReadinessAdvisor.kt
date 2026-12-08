@@ -9,7 +9,8 @@ data class CaptureReadinessInput(
     val horizonTiltDegrees: Double,
     val stableFrames: Int,
     val levelScene: Boolean,
-    val lightingCondition: String? = null
+    val lightingCondition: String? = null,
+    val cameraStable: Boolean? = null
 )
 
 data class CaptureReadiness(
@@ -36,6 +37,7 @@ object CaptureReadinessAdvisor {
         if (input.levelScene && input.horizonTiltDegrees.isFinite() &&
             kotlin.math.abs(input.horizonTiltDegrees) > 3.0
         ) issues += "수평을 맞춰주세요."
+        if (input.cameraStable == false) issues += "카메라 흔들림이 감지돼요 · 잠시 고정한 뒤 촬영하세요."
         when (input.lightingCondition) {
             "피사체 하이라이트" -> issues += "밝은 부분의 디테일 손실을 확인하세요."
             "피사체 역광" -> issues += "피사체가 배경보다 어두워요 · 노출을 확인하세요."
