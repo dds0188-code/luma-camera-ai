@@ -52,6 +52,21 @@ class CaptureReadinessAdvisorTest {
         assertFalse(result.ready)
         assertTrue(result.issues.any { it.contains("디테일") })
     }
+    @Test fun unavailableHorizonMeasurementBlocksLevelSceneReadiness() {
+        val result = CaptureReadinessAdvisor.evaluate(
+            goodInput().copy(horizonTiltDegrees = Double.NaN)
+        )
+        assertFalse(result.ready)
+        assertTrue(result.issues.any { it.contains("수평 상태를 확인할 수 없어요") })
+    }
+
+    @Test fun invalidHorizonDoesNotBlockNonLevelScene() {
+        val result = CaptureReadinessAdvisor.evaluate(
+            goodInput().copy(levelScene = false, horizonTiltDegrees = Double.NaN)
+        )
+        assertTrue(result.ready)
+    }
+
     @Test fun detectedCameraShakeBlocksReadiness() {
         val result = CaptureReadinessAdvisor.evaluate(goodInput().copy(cameraStable = false))
         assertFalse(result.ready)
