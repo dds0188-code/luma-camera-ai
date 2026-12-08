@@ -108,6 +108,8 @@ import com.luma.camera.analysis.CaptureReadinessInput
 import com.luma.camera.analysis.CameraMotionSample
 import com.luma.camera.analysis.CameraStabilityAdvisor
 import com.luma.camera.analysis.SubjectTrackingSmoother
+import com.luma.camera.analysis.SubjectMotionAnalyzer
+import com.luma.camera.analysis.SubjectMotionObservation
 import com.luma.camera.analysis.TrackingBox
 import com.luma.camera.analysis.ShootingIntent
 import java.text.SimpleDateFormat
@@ -219,6 +221,8 @@ private fun LumaCameraApplication() {
     var subjectLightingCondition by remember { mutableStateOf<String?>(null) }
     var exposureRecommendation by remember { mutableStateOf<String?>(null) }
     var suggestedExposureIndex by remember { mutableStateOf<Int?>(null) }
+    var subjectMotionGuidance by remember { mutableStateOf("") }
+    var previousSubjectMotionObservation by remember { mutableStateOf<SubjectMotionObservation?>(null) }
     var aiCompositionScore by remember { mutableStateOf(0) }
     var aiDetectionConfidence by remember { mutableStateOf(0.0) }
     var aiEdgeClearance by remember { mutableStateOf(0.0) }
@@ -409,6 +413,7 @@ private fun LumaCameraApplication() {
     val adviceLines = buildList {
         addAll(if (guidedShootingState?.stage == GuidedStage.READY) listOf("최종 점검: 초점·노출·수평·배경 가장자리") else sceneAdvice.recommendations.filterNot { it.contains("추천 배율") })
         exposureRecommendation?.let { add(it) }
+        subjectMotionGuidance.takeIf { it.isNotBlank() }?.let { add(it) }
         if (motionSensorsAvailable && motionSampleCount >= 4 && !cameraStability.stable) add(cameraStability.recommendation)
         if (captureReadiness.ready) add("촬영 준비 완료 · 현재 피사체와 구도가 안정적이에요.")
         else addAll(captureReadiness.issues.take(3))
@@ -733,6 +738,21 @@ private fun LumaCameraApplication() {
                             exposureRecommendation = suggestion?.let { it.title + " · " + it.reason }
                         }
                         if (result != null) {
+                            result.selectedSubject?.let { selected ->
+                                val observation = SubjectMotionObservation(
+                                    centerX = (selected.left + selected.right) / 2.0,
+                                    centerY = (selected.top + selected.bottom) / 2.0,
+                                    timestampNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                                )
+                                val motion = previousSubjectMotionObservation?.let {
+                                    SubjectMotionAnalyzer.estimate(it, observation)
+                                }
+                                previousSubjectMotionObservation = observation
+                                subjectMotionGuidance = motion?.recommendation.orEmpty()
+                            } ?: run {
+                                previousSubjectMotionObservation = null
+                                subjectMotionGuidance = ""
+                            }
                             aiCompositionScore = result.compositionScore
                             aiDetectionConfidence = result.detectionConfidence
                             aiEdgeClearance = result.edgeClearanceRatio
@@ -778,6 +798,8 @@ private fun LumaCameraApplication() {
                                 aiGuideBoxRight = 0.65
                                 aiGuideBoxBottom = 0.65
                                 aiGuideTargetLocked = false
+                                previousSubjectMotionObservation = null
+                                subjectMotionGuidance = ""
                             }
                         }
                         if (result != null) {
