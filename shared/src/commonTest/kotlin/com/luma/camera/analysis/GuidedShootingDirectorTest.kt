@@ -307,4 +307,32 @@ class GuidedShootingDirectorTest {
         repeat(3) { state = GuidedShootingDirector.advance(state, level) }
         assertEquals(GuidedStage.COMPOSITION, state.stage)
     }
+
+    @Test fun compositionFallbackAcquiresFirstReliableSubjectTargetOnce() {
+        val landscape = input(x = 0.50, y = 0.50, pitch = 0.0, detected = false).copy(
+            intent = ShootingIntent.LANDSCAPE
+        )
+        var state = GuidedShootingDirector.start(landscape)
+        repeat(3) { state = GuidedShootingDirector.advance(state, landscape) }
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertTrue(!state.targetDerivedFromSubject)
+
+        val detected = landscape.copy(
+            subjectDetected = true,
+            detectionConfidence = 0.90,
+            subjectCenterX = 0.20,
+            subjectCenterY = 0.30
+        )
+        state = GuidedShootingDirector.advance(state, detected)
+        assertEquals(0.38, state.targetCenterX, 0.001)
+        assertEquals(0.62, state.targetCenterY, 0.001)
+        assertTrue(state.targetDerivedFromSubject)
+
+        val crossed = detected.copy(subjectCenterX = 0.85, subjectCenterY = 0.80)
+        state = GuidedShootingDirector.advance(state, crossed)
+        assertEquals(0.38, state.targetCenterX, 0.001)
+        assertEquals(0.62, state.targetCenterY, 0.001)
+    }
+
 }
