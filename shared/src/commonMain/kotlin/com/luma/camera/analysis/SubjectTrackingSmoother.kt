@@ -55,14 +55,15 @@ object SubjectTrackingSmoother {
             trust >= 0.45 -> 0.18
             else -> 0.12
         }
-        fun blend(a: Double, b: Double, alpha: Double) =
-            (a + (b - a) * alpha).coerceIn(0.0, 1.0)
-        val left = blend(old.left, next.left, centerAlpha * 0.72 + sizeAlpha * 0.28)
-        val top = blend(old.top, next.top, centerAlpha * 0.72 + sizeAlpha * 0.28)
-        val right = blend(old.right, next.right, centerAlpha * 0.72 + sizeAlpha * 0.28)
-            .coerceAtLeast(left + 0.005).coerceAtMost(1.0)
-        val bottom = blend(old.bottom, next.bottom, centerAlpha * 0.72 + sizeAlpha * 0.28)
-            .coerceAtLeast(top + 0.005).coerceAtMost(1.0)
+        fun blend(a: Double, b: Double, alpha: Double) = a + (b - a) * alpha
+        val centerX = blend(old.centerX, next.centerX, centerAlpha)
+        val centerY = blend(old.centerY, next.centerY, centerAlpha)
+        val width = blend(oldWidth, nextWidth, sizeAlpha).coerceIn(0.005, 1.0)
+        val height = blend(oldHeight, nextHeight, sizeAlpha).coerceIn(0.005, 1.0)
+        val left = (centerX - width / 2.0).coerceIn(0.0, 1.0 - 0.005)
+        val top = (centerY - height / 2.0).coerceIn(0.0, 1.0 - 0.005)
+        val right = (centerX + width / 2.0).coerceAtLeast(left + 0.005).coerceAtMost(1.0)
+        val bottom = (centerY + height / 2.0).coerceAtLeast(top + 0.005).coerceAtMost(1.0)
         return TrackingBox(left, top, right, bottom)
     }
 
