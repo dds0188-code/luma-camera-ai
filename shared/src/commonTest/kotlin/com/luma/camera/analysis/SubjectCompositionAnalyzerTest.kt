@@ -207,6 +207,15 @@ class SubjectCompositionAnalyzerTest {
         assertEquals(0.52, result?.right ?: -1.0, 0.001)
     }
 
+    @Test fun weakNearbyDetectionDoesNotTriggerBackgroundTangentWarning() {
+        val cup = DetectedSubjectInput(0.32, 0.32, 0.62, 0.70, "Cup", 0.93)
+        val weakWallEdge = DetectedSubjectInput(0.40, 0.08, 0.54, 0.31, "Wall", 0.30)
+        val result = SubjectCompositionAnalyzer.analyze(listOf(weakWallEdge, cup))
+        assertEquals("Cup", result?.label)
+        assertEquals(0, result?.backgroundDistractionCount)
+        assertTrue(result?.backgroundDistractionWarning == false)
+    }
+
     @Test fun weakConfidenceSceneCandidatesDoNotDisplaceReliableSubject() {
         val cup = DetectedSubjectInput(0.30, 0.30, 0.62, 0.72, "Cup", 0.72)
         val weakFood = DetectedSubjectInput(0.05, 0.05, 0.95, 0.95, "Pizza", 0.21)
