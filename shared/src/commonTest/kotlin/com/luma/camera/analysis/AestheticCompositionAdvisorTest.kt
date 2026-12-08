@@ -90,6 +90,62 @@ class AestheticCompositionAdvisorTest {
         assertTrue(advice.targetY.isFinite())
     }
 
+    @Test fun portraitScorePrioritizesHeadroomOverEqualSideMargin() {
+        val withHeadroom = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.PORTRAIT,
+            centerX = 0.62,
+            centerY = 0.42,
+            areaRatio = 0.22,
+            edgeClearanceRatio = 0.01,
+            confidence = 0.95,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false,
+            frameMargins = CompositionFrameMargins(0.12, 0.12, 0.12, 0.01)
+        )
+        val withoutHeadroom = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.PORTRAIT,
+            centerX = 0.62,
+            centerY = 0.42,
+            areaRatio = 0.22,
+            edgeClearanceRatio = 0.01,
+            confidence = 0.95,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false,
+            frameMargins = CompositionFrameMargins(0.12, 0.01, 0.12, 0.12)
+        )
+        assertTrue(withHeadroom.score > withoutHeadroom.score)
+    }
+
+    @Test fun architectureScoreRewardsBalancedLeftAndRightMargins() {
+        val balanced = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.ARCHITECTURE,
+            centerX = 0.50,
+            centerY = 0.50,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.04,
+            confidence = 0.95,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false,
+            frameMargins = CompositionFrameMargins(0.08, 0.08, 0.08, 0.08)
+        )
+        val unbalanced = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.ARCHITECTURE,
+            centerX = 0.50,
+            centerY = 0.50,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.04,
+            confidence = 0.95,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false,
+            frameMargins = CompositionFrameMargins(0.01, 0.08, 0.15, 0.08)
+        )
+        assertTrue(balanced.score > unbalanced.score)
+    }
+
     @Test fun frameEdgeAndBackgroundDistractionsReduceScore() {
         val clean = AestheticCompositionAdvisor.evaluate(
             intent = ShootingIntent.ARCHITECTURE,
