@@ -338,6 +338,28 @@ class SubjectCompositionAnalyzerTest {
         assertTrue(bottom?.guidance?.contains("아래쪽 가장자리") == true)
     }
 
+    @Test fun portraitFramingSuggestsMovingCloserWhenSubjectIsTooSmall() {
+        val result = SubjectCompositionAnalyzer.analyze(listOf(
+            DetectedSubjectInput(0.43, 0.40, 0.57, 0.60, "Person", 0.96)
+        ), intent = ShootingIntent.PORTRAIT)
+        assertTrue(result?.guidance?.contains("가까이") == true)
+    }
+
+    @Test fun landscapeAllowsSmallerSubjectScaleThanPortrait() {
+        val subject = DetectedSubjectInput(0.40, 0.40, 0.60, 0.60, "Tree", 0.94)
+        val landscape = SubjectCompositionAnalyzer.analyze(listOf(subject), intent = ShootingIntent.LANDSCAPE)
+        val portrait = SubjectCompositionAnalyzer.analyze(listOf(subject.copy(label = "Person")), intent = ShootingIntent.PORTRAIT)
+        assertTrue(landscape?.guidance?.contains("피사체 크기가 장면에 잘 맞아요") == true)
+        assertTrue(portrait?.guidance?.contains("가까이") == true)
+    }
+
+    @Test fun foodCloseUpSuggestsSteppingBackWhenFrameIsTooTight() {
+        val result = SubjectCompositionAnalyzer.analyze(listOf(
+            DetectedSubjectInput(0.08, 0.08, 0.92, 0.92, "Coffee cup", 0.95)
+        ), intent = ShootingIntent.FOOD)
+        assertTrue(result?.guidance?.contains("뒤로 이동") == true)
+    }
+
     @Test fun exposesSelectedSubjectBoundsForLinkedLightingAnalysis() {
         val person = DetectedSubjectInput(0.20, 0.18, 0.58, 0.82, "Person", 0.96)
         val result = SubjectCompositionAnalyzer.analyze(listOf(person))
