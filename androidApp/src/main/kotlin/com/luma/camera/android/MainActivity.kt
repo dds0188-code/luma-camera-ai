@@ -216,6 +216,7 @@ private fun LumaCameraApplication() {
     var photoQualityLines by remember { mutableStateOf(emptyList<String>()) }
     var subjectLightingCondition by remember { mutableStateOf<String?>(null) }
     var exposureRecommendation by remember { mutableStateOf<String?>(null) }
+    var suggestedExposureIndex by remember { mutableStateOf<Int?>(null) }
     var aiCompositionScore by remember { mutableStateOf(0) }
     var aiDetectionConfidence by remember { mutableStateOf(0.0) }
     var aiEdgeClearance by remember { mutableStateOf(0.0) }
@@ -474,6 +475,7 @@ private fun LumaCameraApplication() {
             detectedSubjectGuidance = ""
             subjectLightingCondition = null
             exposureRecommendation = null
+            suggestedExposureIndex = null
             aiCompositionScore = 0
             aiDetectionConfidence = 0.0
             aiEdgeClearance = 0.0
@@ -501,6 +503,8 @@ private fun LumaCameraApplication() {
         adviceLines = adviceLines,
         suggestedZoomRatio = if (guidedShootingState?.stage == GuidedStage.ZOOM) guidedShootingState?.targetZoomRatio else null,
         onApplySuggestedZoom = { zoomAction?.invoke(it) },
+        suggestedExposureIndex = suggestedExposureIndex,
+        onApplySuggestedExposure = { exposureAction?.invoke(it) },
         photoQualitySummary = photoQualitySummary,
         photoQualityLines = photoQualityLines,
         cameraCapabilitySummary = cameraCapabilitySummary,
@@ -514,6 +518,7 @@ private fun LumaCameraApplication() {
             detectedSubjectAreaRatio = 0.0
             subjectLightingCondition = null
             exposureRecommendation = null
+            suggestedExposureIndex = null
             aiCompositionScore = 0
             aiDetectionConfidence = 0.0
             aiEdgeClearance = 0.0
@@ -641,13 +646,14 @@ private fun LumaCameraApplication() {
                                 lighting.condition, exposureIndex, minExposureIndex, maxExposureIndex, manualExposureEnabled
                             )
                             exposureRecommendation = suggestion?.let { it.title + " · " + it.reason }
+                            suggestedExposureIndex = suggestion?.targetIndex
                         }
                         aiCompositionScore = 70
                         aiDetectionConfidence = 0.99
                         aiEdgeClearance = minOf(mapped.left, mapped.top, 1.0 - mapped.right, 1.0 - mapped.bottom).coerceAtLeast(0.0)
                         faceGuidance = "얼굴 피사체 감지 · " + (stableFaceLighting?.guidance ?: "구도 분석 중")
                     },
-                    onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; subjectLightingCondition = null; exposureRecommendation = null; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
+                    onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; subjectLightingCondition = null; exposureRecommendation = null; suggestedExposureIndex = null; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
                     onFocusPoint = { x, y -> focusPointX = x; focusPointY = y; focusPointVisible = true },
                     onDetectedSubjects = { subjects, sourceAspectRatio, lightingSamples, lightingWidth, lightingHeight, rotationDegrees, mirrorHorizontally ->
                         guidedAnalysisFrame += 1L
