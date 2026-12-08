@@ -164,6 +164,7 @@ object SubjectCompositionAnalyzer {
             val labelAffinity = when {
                 priorLabel == null || candidate.subject.label == null -> 1.0
                 candidate.subject.label.equals(priorLabel, ignoreCase = true) -> 1.55
+                labelsShareSceneFamily(candidate.subject.label, priorLabel, intent) -> 1.30
                 else -> 0.58
             }
             return sizeScore * confidenceScore * centrality * areaPenalty *
@@ -179,7 +180,8 @@ object SubjectCompositionAnalyzer {
             ranked.filter { (candidate, _) ->
                 kotlin.math.hypot(candidate.centerX - px, candidate.centerY - py) <= 0.22 &&
                     (priorLabel == null || candidate.subject.label == null ||
-                        candidate.subject.label.equals(priorLabel, ignoreCase = true))
+                        candidate.subject.label.equals(priorLabel, ignoreCase = true) ||
+                        labelsShareSceneFamily(candidate.subject.label, priorLabel, intent))
             }.maxByOrNull { it.second }
         } else null
         val chosen = if (incumbent != null && incumbent.first !== best.first &&
@@ -312,6 +314,19 @@ object SubjectCompositionAnalyzer {
             aestheticGuidance = aesthetic.guidance,
             selectedSubject = chosen.subject
         )
+    }
+
+    /**
+     * ML Kit may alternate between closely related labels for the same visible object
+     * (for example "Coffee cup" and "Beverage"). Treat labels with strong affinity to
+     * the active scene as compatible for temporal tracking, without equating unrelated
+     * background labels with the selected subject.
+     */
+    private fun labelsShareSceneFamily(a: String?, b: String, intent: ShootingIntent?): Boolean {
+        if (a.isNullOrBlank() || b.isBlank()) return false
+        val affinityA = semanticRelevance(a, intent)
+        val affinityB = semanticRelevance(b, intent)
+        return affinityA >= 1.30 && affinityB >= 1.30
     }
 
     /**
