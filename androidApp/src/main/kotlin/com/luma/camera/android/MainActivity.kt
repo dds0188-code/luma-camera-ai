@@ -460,6 +460,10 @@ private fun LumaCameraApplication() {
                 captureStatus = "수동 노출을 사용하려면 먼저 저조도 부스트를 해제하세요."
             } else {
                 manualExposureEnabled = enabled
+                if (enabled) {
+                    suggestedExposureIndex = null
+                    exposureRecommendation = null
+                }
                 manualExposureAction?.invoke(enabled, manualIso, manualShutterNs)
             }
         },
@@ -678,6 +682,16 @@ private fun LumaCameraApplication() {
                             DetectedSubjectInput(left, top, right, bottom, "Face", 0.99),
                             sourceAspectRatio, captureAspectRatioValue(captureAspectRatio)
                         )
+                        val faceObservation = SubjectMotionObservation(
+                            centerX = (mapped.left + mapped.right) / 2.0,
+                            centerY = (mapped.top + mapped.bottom) / 2.0,
+                            timestampNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                        )
+                        val faceMotion = previousSubjectMotionObservation?.let {
+                            SubjectMotionAnalyzer.estimate(it, faceObservation)
+                        }
+                        previousSubjectMotionObservation = faceObservation
+                        subjectMotionGuidance = faceMotion?.recommendation.orEmpty()
                         val mappedX = (mapped.left + mapped.right) / 2.0
                         val mappedY = (mapped.top + mapped.bottom) / 2.0
                         val mappedArea = ((mapped.right - mapped.left) * (mapped.bottom - mapped.top)).coerceIn(0.0, 1.0)
@@ -708,7 +722,7 @@ private fun LumaCameraApplication() {
                         aiEdgeClearance = minOf(mapped.left, mapped.top, 1.0 - mapped.right, 1.0 - mapped.bottom).coerceAtLeast(0.0)
                         faceGuidance = "얼굴 피사체 감지 · " + (stableFaceLighting?.guidance ?: "구도 분석 중")
                     },
-                    onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; subjectLightingCondition = null; exposureRecommendation = null; suggestedExposureIndex = null; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
+                    onFaceLost = { guidedAnalysisFrame += 1L; faceArea = 0.0; aiGuideAreaRatio = 0.0; subjectLightingCondition = null; exposureRecommendation = null; suggestedExposureIndex = null; previousSubjectMotionObservation = null; subjectMotionGuidance = ""; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
                     onFocusPoint = { x, y -> focusPointX = x; focusPointY = y; focusPointVisible = true },
                     onDetectedSubjects = { subjects, sourceAspectRatio, lightingSamples, lightingWidth, lightingHeight, rotationDegrees, mirrorHorizontally ->
                         guidedAnalysisFrame += 1L
