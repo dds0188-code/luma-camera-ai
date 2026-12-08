@@ -179,6 +179,30 @@ class SubjectCompositionAnalyzerTest {
         assertTrue(result?.isGroupedComposition == true)
     }
 
+    @Test fun foodSceneDoesNotGroupNearbyUnrelatedBackgroundObject() {
+        val cup = DetectedSubjectInput(0.30, 0.34, 0.52, 0.68, "Coffee cup", 0.94)
+        val lamp = DetectedSubjectInput(0.54, 0.32, 0.76, 0.70, "Lamp", 0.91)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(cup, lamp), previousCenterX = 0.41, previousCenterY = 0.51,
+            previousLabel = "Coffee cup", intent = ShootingIntent.FOOD
+        )
+        assertEquals("Coffee cup", result?.label)
+        assertEquals(0, result?.secondarySubjectCount)
+        assertEquals(0.30, result?.left ?: -1.0, 0.001)
+        assertEquals(0.52, result?.right ?: -1.0, 0.001)
+    }
+
+    @Test fun landscapeSceneDoesNotGroupNearbyIndoorBackgroundObject() {
+        val tree = DetectedSubjectInput(0.30, 0.30, 0.54, 0.72, "Tree", 0.92)
+        val table = DetectedSubjectInput(0.55, 0.32, 0.78, 0.70, "Table", 0.90)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(tree, table), previousCenterX = 0.42, previousCenterY = 0.51,
+            previousLabel = "Tree", intent = ShootingIntent.LANDSCAPE
+        )
+        assertEquals("Tree", result?.label)
+        assertEquals(0, result?.secondarySubjectCount)
+    }
+
     @Test fun distantObjectsDoNotBecomeOneComposition() {
         val cup = DetectedSubjectInput(0.10, 0.28, 0.38, 0.72, "Cup", 0.92)
         val plant = DetectedSubjectInput(0.72, 0.20, 0.92, 0.62, "Plant", 0.88)
