@@ -129,6 +129,15 @@ class GuidedShootingDirectorTest {
         assertEquals(0, state.stableFrames)
     }
 
+    @Test fun lowConfidenceCompositionShowsDetectionPromptInsteadOfPrecisePlacement() {
+        var state = GuidedShootingDirector.start(input(area = 0.18))
+        repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.18)) }
+        state = GuidedShootingDirector.advance(state, input(area = 0.18, confidence = 0.30))
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        assertTrue(state.instruction.contains("안정적으로 인식"))
+        assertTrue(!state.instruction.contains("삼분할 지점"))
+    }
+
     @Test fun foodAngleWaitsForSubjectBeforeLockingRecommendation() {
         var state = GuidedShootingDirector.start(input(detected = false, pitch = 45.0))
         repeat(4) {
