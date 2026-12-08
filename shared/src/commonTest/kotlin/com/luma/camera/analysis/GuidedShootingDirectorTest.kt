@@ -97,7 +97,8 @@ class GuidedShootingDirectorTest {
         val portrait = input(detected = true, pitch = 0.0, area = 0.02, confidence = 0.30).copy(intent = ShootingIntent.PORTRAIT)
         var state = GuidedShootingDirector.start(portrait)
         repeat(3) { state = GuidedShootingDirector.advance(state, portrait) }
-        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        // Portrait mode waits for a reliable face track before leaving the angle step.
+        assertEquals(GuidedStage.ANGLE, state.stage)
         assertNull(state.targetZoomRatio)
     }
 
