@@ -390,4 +390,34 @@ class SubjectCompositionAnalyzerTest {
         assertTrue(result?.guidance?.contains("신뢰도가 낮아요") == true)
     }
 
+
+    @Test fun keepsTrackedSubjectWhenMlKitAlternatesBetweenRelatedFoodLabels() {
+        val incumbent = DetectedSubjectInput(0.28, 0.34, 0.48, 0.62, "Beverage", 0.82)
+        val challenger = DetectedSubjectInput(0.58, 0.18, 0.94, 0.82, "Coffee cup", 0.91)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(challenger, incumbent),
+            previousCenterX = 0.38,
+            previousCenterY = 0.48,
+            previousLabel = "Coffee cup",
+            intent = ShootingIntent.FOOD
+        )
+        assertEquals("Beverage", result?.label)
+        assertTrue((result?.centerX ?: 1.0) < 0.5)
+    }
+
+    @Test fun unrelatedBackgroundLabelCannotUseSceneFamilyHysteresis() {
+        val incumbent = DetectedSubjectInput(0.28, 0.34, 0.48, 0.62, "Table", 0.82)
+        val challenger = DetectedSubjectInput(0.58, 0.18, 0.94, 0.82, "Coffee cup", 0.91)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(challenger, incumbent),
+            previousCenterX = 0.38,
+            previousCenterY = 0.48,
+            previousLabel = "Coffee cup",
+            intent = ShootingIntent.FOOD
+        )
+        assertEquals("Coffee cup", result?.label)
+        assertTrue((result?.centerX ?: 0.0) > 0.7)
+    }
+
+
 }
