@@ -15,6 +15,14 @@ data class AestheticCompositionAdvice(
     val guidance: String
 )
 
+/** Normalized free space between the detected composition bounds and each frame edge. */
+data class CompositionFrameMargins(
+    val left: Double,
+    val top: Double,
+    val right: Double,
+    val bottom: Double
+)
+
 object AestheticCompositionAdvisor {
     fun evaluate(
         intent: ShootingIntent?,
@@ -25,7 +33,8 @@ object AestheticCompositionAdvisor {
         confidence: Double,
         backgroundDistractionCount: Int,
         overlapWarning: Boolean,
-        grouped: Boolean
+        grouped: Boolean,
+        frameMargins: CompositionFrameMargins? = null
     ): AestheticCompositionAdvice {
         // Invalid detector geometry must never produce a confident-looking score.
         val geometryValid = centerX.isFinite() && centerY.isFinite() &&
@@ -36,6 +45,17 @@ object AestheticCompositionAdvisor {
         val edgeClearance = edgeClearanceRatio.takeIf { it.isFinite() }?.coerceIn(0.0, 0.5) ?: 0.0
         val safeConfidence = confidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
         val safeDistractionCount = backgroundDistractionCount.coerceAtLeast(0)
+        val marginsValid = frameMargins?.let {
+            it.left.isFinite() && it.top.isFinite() && it.right.isFinite() && it.bottom.isFinite()
+        } ?: false
+        val margins = frameMargins?.takeIf { marginsValid }?.let {
+            CompositionFrameMargins(
+                it.left.coerceIn(0.0, 0.5),
+                it.top.coerceIn(0.0, 0.5),
+                it.right.coerceIn(0.0, 0.5),
+                it.bottom.coerceIn(0.0, 0.5)
+            )
+        }
         val target = when (intent) {
             ShootingIntent.PORTRAIT -> if (x < 0.5) 0.38 to 0.42 else 0.62 to 0.42
             ShootingIntent.FOOD -> 0.50 to 0.54
@@ -58,7 +78,25 @@ object AestheticCompositionAdvisor {
             area < idealMin -> (25.0 * (area / idealMin.coerceAtLeast(0.001))).toInt()
             else -> (25.0 * (idealMax / area.coerceAtLeast(0.001))).toInt()
         }.coerceIn(0, 25)
-        val marginScore = (20.0 * (edgeClearance / 0.08).coerceIn(0.0, 1.0)).toInt()
+        val marginScore = if (margins != null) {
+            val left = (margins.left / 0.08).coerceIn(0.0, 1.0)
+            val top = (margins.top / 0.08).coerceIn(0.0, 1.0)
+            val right = (margins.right / 0.08).coerceIn(0.0, 1.0)
+            val bottom = (margins.bottom / 0.08).coerceIn(0.0, 1.0)
+            val weightedMargin = when (intent) {
+                ShootingIntent.PORTRAIT -> (left * 0.8 + top * 1.4 + right * 0.8 + bottom * 0.7) / 3.7
+                ShootingIntent.FOOD -> (left + top + right + bottom) / 4.0
+                ShootingIntent.LANDSCAPE -> (left * 1.1 + top + right * 1.1 + bottom) / 4.2
+                ShootingIntent.ARCHITECTURE -> {
+                    val balance = 1.0 - abs(left - right)
+                    (left + right + top * 0.8 + bottom * 0.8) / 3.6 * 0.75 + balance * 0.25
+                }
+                null -> (left + top + right + bottom) / 4.0
+            }
+            (20.0 * weightedMargin.coerceIn(0.0, 1.0)).toInt()
+        } else {
+            (20.0 * (edgeClearance / 0.08).coerceIn(0.0, 1.0)).toInt()
+        }
         val confidenceScore = (15.0 * safeConfidence).toInt()
         val clutterPenalty = (safeDistractionCount.coerceAtMost(3) * 3) +
             (if (overlapWarning) 5 else 0)
