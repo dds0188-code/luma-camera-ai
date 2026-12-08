@@ -110,7 +110,8 @@ object GuidedShootingDirector {
         }
 
         // Do not calculate/freeze zoom until the angle step is actually completed.
-        val newlyRecommendedZoom = if (previous.stage == GuidedStage.ANGLE && canAdvance) {
+        // Weak detections may use scene-level composition guidance, but must not drive optical zoom.
+        val newlyRecommendedZoom = if (previous.stage == GuidedStage.ANGLE && canAdvance && reliableSubject) {
             recommendedZoom(input.intent, area, safeZoom, minZoom, maxZoom)
         } else null
         val targetZoom = targetZoomExisting ?: newlyRecommendedZoom
@@ -183,7 +184,10 @@ object GuidedShootingDirector {
             ShootingIntent.ARCHITECTURE -> 0.18
             ShootingIntent.LANDSCAPE -> 0.12
         }
-        val target = (current * sqrt(desiredArea / area).toFloat()).coerceIn(min, max)
+        val rawTarget = current * sqrt(desiredArea / area).toFloat()
+        // Limit one recommendation to a manageable step instead of jumping to a hardware extreme.
+        val steppedTarget = rawTarget.coerceIn(current * 0.5f, current * 2.0f)
+        val target = steppedTarget.coerceIn(min, max)
         return target.takeIf { abs(it - current) >= 0.12f }
     }
 
