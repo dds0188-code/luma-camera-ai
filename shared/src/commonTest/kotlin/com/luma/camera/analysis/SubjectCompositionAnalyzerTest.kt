@@ -323,6 +323,24 @@ class SubjectCompositionAnalyzerTest {
         assertEquals("Beverage", result?.label)
     }
 
+    @Test fun foodModeRecognizesMultiWordDrinkAndFoodLabels() {
+        val table = DetectedSubjectInput(0.02, 0.08, 0.98, 0.94, "Table", 0.99)
+        val iceCream = DetectedSubjectInput(0.34, 0.28, 0.68, 0.72, "Ice cream", 0.86)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(table, iceCream), intent = ShootingIntent.FOOD
+        )
+        assertEquals("Ice cream", result?.label)
+    }
+
+    @Test fun foodModeRecognizesPhraseLabelsWithoutSubstringFalseMatches() {
+        val table = DetectedSubjectInput(0.02, 0.08, 0.98, 0.94, "Table", 0.99)
+        val hotDog = DetectedSubjectInput(0.34, 0.28, 0.68, 0.72, "Hot dog", 0.86)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(table, hotDog), intent = ShootingIntent.FOOD
+        )
+        assertEquals("Hot dog", result?.label)
+    }
+
     @Test fun landscapeModePrefersNaturalSceneLabelsOverArchitecture() {
         val building = DetectedSubjectInput(0.04, 0.08, 0.96, 0.92, "Building", 0.99)
         val mountain = DetectedSubjectInput(0.28, 0.20, 0.82, 0.78, "Mountain range", 0.84)
