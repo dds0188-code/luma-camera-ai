@@ -78,7 +78,15 @@ object PhotoQualityAnalyzer {
         val laplacianMean = laplacianValues.average().takeIf { it.isFinite() } ?: 0.0
         val laplacianVariance = if (laplacianValues.isEmpty()) 0.0 else
             laplacianValues.sumOf { (it - laplacianMean) * (it - laplacianMean) } / laplacianValues.size
-        val sharpness = (sqrt(laplacianVariance) / 18.0 * 100.0).toInt().coerceIn(0, 100)
+        // A nearly textureless scene (plain sky, smooth wall, defocused bokeh) does not
+        // contain enough edges to judge focus reliably. Keep sharpness neutral rather
+        // than penalizing a frame for information the sample cannot provide.
+        val sharpnessAssessable = edgeContrast >= 4.0
+        val sharpness = if (sharpnessAssessable) {
+            (sqrt(laplacianVariance) / 18.0 * 100.0).toInt().coerceIn(0, 100)
+        } else {
+            50
+        }
 
         val exposurePenalty = (darkRatio * 125.0 + brightRatio * 125.0).coerceAtMost(100.0)
         val exposure = (100.0 - exposurePenalty).toInt().coerceIn(0, 100)
@@ -91,7 +99,8 @@ object PhotoQualityAnalyzer {
             if (brightRatio >= 0.08) add("밝은 영역이 날아갔을 수 있습니다. 노출을 낮추거나 하이라이트를 확인해 보세요.")
             if (contrast < 20) add("명암 차이가 작습니다. 피사체와 배경의 분리 및 조명을 확인해 보세요.")
             if (detail < 25) add("미세한 명암 변화가 적습니다. 초점을 확인하고 촬영 중 흔들림을 줄여 보세요.")
-            if (sharpness < 22) add("선명도가 낮게 측정됐어요 · 초점 위치와 손떨림을 확인하고 다시 촬영해 비교해 보세요.")
+            if (sharpnessAssessable && sharpness < 22) add("선명도가 낮게 측정됐어요 · 초점 위치와 손떨림을 확인하고 다시 촬영해 비교해 보세요.")
+            if (!sharpnessAssessable) add("질감이 단순해 선명도를 정확히 판정하기 어려워요 · 초점 경고 대신 노출과 구도를 기준으로 비교해 보세요.")
             if (isEmpty()) add("큰 노출·명암 경고는 감지되지 않았습니다. 초점과 구도를 확대해 확인해 보세요.")
         }
 
