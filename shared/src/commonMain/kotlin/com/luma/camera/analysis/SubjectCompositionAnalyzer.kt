@@ -227,10 +227,23 @@ object SubjectCompositionAnalyzer {
             groupCenterX in 0.42..0.58 -> "피사체가 중앙에 있어요 · 좌우 삼분할 구도와 비교해 보세요."
             else -> "피사체가 삼분할 영역에 가까워요 · 시선이나 진행 방향 쪽 여백을 남겨보세요."
         }
+        // Framing tolerance depends on the photographic intent: a landscape subject
+        // can intentionally occupy less frame area than a portrait or a food detail.
+        // These are relative 2D framing cues, not estimates of physical distance.
+        val (smallFrameLimit, tightFrameLimit) = when (intent) {
+            ShootingIntent.PORTRAIT -> 0.055 to 0.48
+            ShootingIntent.FOOD -> 0.045 to 0.42
+            ShootingIntent.LANDSCAPE -> 0.018 to 0.62
+            ShootingIntent.ARCHITECTURE -> 0.025 to 0.62
+            null -> 0.025 to 0.55
+        }
         val scale = when {
-            groupArea < 0.025 -> "피사체가 작게 잡혀요 · 안전한 위치에서 조금 가까이 이동해 보세요."
-            groupArea > 0.55 -> "피사체 묶음이 프레임을 많이 차지해요 · 가장자리 잘림을 확인하세요."
-            else -> "피사체 크기는 무난해요 · 주변 배경과 가장자리 여백을 확인하세요."
+            groupArea < smallFrameLimit ->
+                "주 피사체가 프레임에서 작게 보여요 · 안전한 위치에서 한두 걸음 가까이 가거나 배율을 조금 높여보세요."
+            groupArea > tightFrameLimit ->
+                "주 피사체가 프레임을 너무 많이 차지해요 · 한두 걸음 뒤로 이동하거나 배율을 낮춰 주변 여백을 확보하세요."
+            else ->
+                "피사체 크기가 장면에 잘 맞아요 · 주변 배경과 가장자리 여백을 다듬어보세요."
         }
         val vertical = when {
             groupCenterY < 0.18 -> "위쪽 여백이 부족할 수 있어요."
