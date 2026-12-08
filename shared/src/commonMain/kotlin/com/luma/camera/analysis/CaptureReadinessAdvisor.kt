@@ -34,9 +34,13 @@ object CaptureReadinessAdvisor {
                 issues += "피사체 가장자리 여백을 확보하세요."
             }
         }
-        if (input.levelScene && input.horizonTiltDegrees.isFinite() &&
-            kotlin.math.abs(input.horizonTiltDegrees) > 3.0
-        ) issues += "수평을 맞춰주세요."
+        if (input.levelScene) {
+            if (!input.horizonTiltDegrees.isFinite()) {
+                issues += "수평 상태를 확인할 수 없어요 · 카메라를 안정적으로 잡아주세요."
+            } else if (kotlin.math.abs(input.horizonTiltDegrees) > 3.0) {
+                issues += "수평을 맞춰주세요."
+            }
+        }
         if (input.cameraStable == false) issues += "카메라 흔들림이 감지돼요 · 잠시 고정한 뒤 촬영하세요."
         when (input.lightingCondition) {
             "피사체 하이라이트" -> issues += "밝은 부분의 디테일 손실을 확인하세요."
