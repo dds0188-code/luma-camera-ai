@@ -43,7 +43,7 @@ object GuidedShootingDirector {
         val reliableSubject = input.subjectDetected &&
             input.detectionConfidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)?.let { it >= 0.45 } == true
         val pitch = if (input.intent == ShootingIntent.FOOD && !reliableSubject) 45.0 else recommendedPitch(input)
-        val subjectBased = input.intent != ShootingIntent.FOOD || reliableSubject
+        val subjectBased = reliableSubject
         return GuidedShootingState(
             stage = GuidedStage.ANGLE,
             targetPitchDegrees = pitch,
@@ -81,8 +81,21 @@ object GuidedShootingDirector {
         // Never derive a precise placement target from a weak or missing detection.
         // Use a calm scene-specific fallback until the subject is trustworthy.
         val initialCompositionTarget = compositionTarget(input, reliableSubject)
-        val targetY = if (previous.stage == GuidedStage.COMPOSITION) previous.targetCenterY else initialCompositionTarget.second
-        val targetX = if (previous.stage == GuidedStage.COMPOSITION) previous.targetCenterX else initialCompositionTarget.first
+        // A scene-level fallback is provisional. Lock the first trustworthy subject-derived
+        // target once it appears, then keep it fixed for the entire composition stage.
+        val acquireCompositionTarget = previous.stage == GuidedStage.COMPOSITION &&
+            !previous.targetDerivedFromSubject && reliableSubject
+        val targetY = when {
+            acquireCompositionTarget -> initialCompositionTarget.second
+            previous.stage == GuidedStage.COMPOSITION -> previous.targetCenterY
+            else -> initialCompositionTarget.second
+        }
+        val targetX = when {
+            acquireCompositionTarget -> initialCompositionTarget.first
+            previous.stage == GuidedStage.COMPOSITION -> previous.targetCenterX
+            else -> initialCompositionTarget.first
+        }
+        val compositionTargetDerived = previous.targetDerivedFromSubject || reliableSubject
 
         if (previous.stage == GuidedStage.READY) {
             return previous.copy(instruction = "4단계 · 촬영 준비 완료 · 초점, 노출, 수평과 배경 가장자리를 확인하세요.")
@@ -156,7 +169,7 @@ object GuidedShootingDirector {
             targetCenterX = compositionX,
             targetCenterY = compositionY,
             instruction = instruction,
-            targetDerivedFromSubject = targetDerivedFromSubject
+            targetDerivedFromSubject = targetDerivedFromSubject || compositionTargetDerived
         )
     }
 
