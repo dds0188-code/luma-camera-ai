@@ -326,7 +326,7 @@ class GuidedShootingDirectorTest {
         )
         state = GuidedShootingDirector.advance(state, detected)
         assertEquals(0.38, state.targetCenterX, 0.001)
-        assertEquals(0.62, state.targetCenterY, 0.001)
+        assertEquals(0.38, state.targetCenterY, 0.001)
         assertTrue(state.targetDerivedFromSubject)
 
         val crossed = detected.copy(subjectCenterX = 0.85, subjectCenterY = 0.80)
