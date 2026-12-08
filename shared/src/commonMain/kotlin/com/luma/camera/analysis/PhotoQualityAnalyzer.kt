@@ -17,6 +17,8 @@ data class PhotoQualityResult(
     val exposureScore: Int,
     val contrastScore: Int,
     val detailScore: Int,
+    /** Laplacian-variance sharpness proxy; not a calibrated focus measurement. */
+    val sharpnessScore: Int = 0,
     val darkClippedRatio: Double,
     val brightClippedRatio: Double,
     val suggestions: List<String>
@@ -59,17 +61,37 @@ object PhotoQualityAnalyzer {
         }
         val edgeContrast = if (neighborPairs == 0) 0.0 else neighborDifference / neighborPairs
 
+        // Variance of the 4-neighbour Laplacian is a stronger blur cue than
+        // adjacent-pixel contrast alone, which can be inflated by sensor noise.
+        val laplacianValues = mutableListOf<Double>()
+        for (y in 1 until input.sampleHeight - 1) {
+            for (x in 1 until input.sampleWidth - 1) {
+                val center = pixels[y * input.sampleWidth + x]
+                val laplacian = 4 * center -
+                    pixels[y * input.sampleWidth + x - 1] -
+                    pixels[y * input.sampleWidth + x + 1] -
+                    pixels[(y - 1) * input.sampleWidth + x] -
+                    pixels[(y + 1) * input.sampleWidth + x]
+                laplacianValues += laplacian.toDouble()
+            }
+        }
+        val laplacianMean = laplacianValues.average().takeIf { it.isFinite() } ?: 0.0
+        val laplacianVariance = if (laplacianValues.isEmpty()) 0.0 else
+            laplacianValues.sumOf { (it - laplacianMean) * (it - laplacianMean) } / laplacianValues.size
+        val sharpness = (sqrt(laplacianVariance) / 18.0 * 100.0).toInt().coerceIn(0, 100)
+
         val exposurePenalty = (darkRatio * 125.0 + brightRatio * 125.0).coerceAtMost(100.0)
         val exposure = (100.0 - exposurePenalty).toInt().coerceIn(0, 100)
         val contrast = ((standardDeviation / 64.0) * 100.0).toInt().coerceIn(0, 100)
         val detail = ((edgeContrast / 32.0) * 100.0).toInt().coerceIn(0, 100)
-        val total = (exposure * 0.40 + contrast * 0.25 + detail * 0.35).toInt()
+        val total = (exposure * 0.35 + contrast * 0.20 + detail * 0.15 + sharpness * 0.30).toInt()
 
         val suggestions = buildList {
             if (darkRatio >= 0.08) add("어두운 영역이 많이 뭉개졌을 수 있습니다. 노출을 조금 높여 다시 비교해 보세요.")
             if (brightRatio >= 0.08) add("밝은 영역이 날아갔을 수 있습니다. 노출을 낮추거나 하이라이트를 확인해 보세요.")
             if (contrast < 20) add("명암 차이가 작습니다. 피사체와 배경의 분리 및 조명을 확인해 보세요.")
             if (detail < 25) add("미세한 명암 변화가 적습니다. 초점을 확인하고 촬영 중 흔들림을 줄여 보세요.")
+            if (sharpness < 22) add("선명도가 낮게 측정됐어요 · 초점 위치와 손떨림을 확인하고 다시 촬영해 비교해 보세요.")
             if (isEmpty()) add("큰 노출·명암 경고는 감지되지 않았습니다. 초점과 구도를 확대해 확인해 보세요.")
         }
 
@@ -78,6 +100,7 @@ object PhotoQualityAnalyzer {
             exposureScore = exposure,
             contrastScore = contrast,
             detailScore = detail,
+            sharpnessScore = sharpness,
             darkClippedRatio = darkRatio,
             brightClippedRatio = brightRatio,
             suggestions = suggestions
