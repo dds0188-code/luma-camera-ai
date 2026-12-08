@@ -222,4 +222,26 @@ class GuidedShootingDirectorTest {
         assertEquals(0.54, state.targetCenterY, 0.001)
     }
 
+
+    @Test fun weakPortraitDetectionUsesNeutralCompositionTarget() {
+        val portrait = input(
+            x = 0.92, y = 0.08, pitch = 0.0, confidence = 0.20
+        ).copy(intent = ShootingIntent.PORTRAIT)
+        val state = GuidedShootingDirector.start(portrait)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertEquals(0.42, state.targetCenterY, 0.001)
+    }
+
+    @Test fun compositionStageDoesNotLockOntoWeakLandscapeDetection() {
+        val landscape = input(
+            x = 0.08, y = 0.92, pitch = 0.0, area = 0.18, confidence = 0.20
+        ).copy(intent = ShootingIntent.LANDSCAPE)
+        var state = GuidedShootingDirector.start(landscape)
+        repeat(3) { state = GuidedShootingDirector.advance(state, landscape) }
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertEquals(0.50, state.targetCenterY, 0.001)
+    }
+
+
 }
