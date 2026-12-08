@@ -67,6 +67,27 @@ class AestheticCompositionAdvisorTest {
             grouped = false
         )
         assertTrue(advice.guidance.contains("인식이 불안정"))
+        assertTrue(advice.score <= 54)
+        assertEquals("분석 신뢰 부족", advice.grade)
+    }
+
+    @Test fun invalidGeometryCannotReceiveAConfidentCompositionGrade() {
+        val advice = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.PORTRAIT,
+            centerX = Double.NaN,
+            centerY = Double.POSITIVE_INFINITY,
+            areaRatio = Double.NaN,
+            edgeClearanceRatio = Double.NaN,
+            confidence = 0.99,
+            backgroundDistractionCount = -4,
+            overlapWarning = false,
+            grouped = false
+        )
+        assertTrue(advice.score <= 35)
+        assertEquals("분석 신뢰 부족", advice.grade)
+        assertTrue(advice.guidance.contains("구도 점수를 확정할 수 없어요"))
+        assertTrue(advice.targetX.isFinite())
+        assertTrue(advice.targetY.isFinite())
     }
 
     @Test fun frameEdgeAndBackgroundDistractionsReduceScore() {
