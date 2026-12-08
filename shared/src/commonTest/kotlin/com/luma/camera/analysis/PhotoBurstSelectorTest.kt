@@ -5,16 +5,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class PhotoBurstSelectorTest {
-    private fun quality(score: Int, detail: Int, exposure: Int) = PhotoQualityResult(
-        score = score,
-        exposureScore = exposure,
-        contrastScore = score,
-        detailScore = detail,
-        sharpnessScore = detail,
-        darkClippedRatio = 0.0,
-        brightClippedRatio = 0.0,
-        suggestions = emptyList()
-    )
+    private fun quality(score: Int, detail: Int, exposure: Int, sharpness: Int = 50) =
+        PhotoQualityResult(
+            score = score,
+            exposureScore = exposure,
+            contrastScore = score,
+            detailScore = detail,
+            sharpnessScore = sharpness,
+            darkClippedRatio = 0.0,
+            brightClippedRatio = 0.0,
+            suggestions = emptyList()
+        )
 
     @Test
     fun selectsHighestOverallQuality() {
@@ -30,33 +31,33 @@ class PhotoBurstSelectorTest {
     }
 
     @Test
-    fun detailBreaksOverallScoreTies() {
+    fun sharpnessBreaksOverallScoreTiesBeforeDetail() {
         val selected = PhotoBurstSelector.select(
             listOf(
-                BurstPhotoScore(1, quality(80, 55, 90)),
-                BurstPhotoScore(2, quality(80, 82, 75))
+                BurstPhotoScore(1, quality(80, 90, 80, sharpness = 35)),
+                BurstPhotoScore(2, quality(80, 40, 80, sharpness = 82))
             )
         )
         assertEquals(2, selected?.bestShotNumber)
     }
 
     @Test
-    fun sharpnessBreaksOverallScoreTies() {
+    fun detailBreaksTiesWhenSharpnessIsEqual() {
         val selected = PhotoBurstSelector.select(
             listOf(
-                BurstPhotoScore(1, quality(80, 55, 90)),
-                BurstPhotoScore(2, quality(80, 82, 75))
+                BurstPhotoScore(1, quality(80, 55, 90, sharpness = 70)),
+                BurstPhotoScore(2, quality(80, 82, 75, sharpness = 70))
             )
         )
         assertEquals(2, selected?.bestShotNumber)
     }
 
     @Test
-    fun exposureBreaksDetailAndScoreTies() {
+    fun exposureBreaksDetailAndSharpnessTies() {
         val selected = PhotoBurstSelector.select(
             listOf(
-                BurstPhotoScore(1, quality(80, 70, 60)),
-                BurstPhotoScore(2, quality(80, 70, 90))
+                BurstPhotoScore(1, quality(80, 70, 60, sharpness = 70)),
+                BurstPhotoScore(2, quality(80, 70, 90, sharpness = 70))
             )
         )
         assertEquals(2, selected?.bestShotNumber)
@@ -72,8 +73,8 @@ class PhotoBurstSelectorTest {
     fun stableTiePrefersEarlierShot() {
         val selected = PhotoBurstSelector.select(
             listOf(
-                BurstPhotoScore(3, quality(80, 70, 80)),
-                BurstPhotoScore(1, quality(80, 70, 80))
+                BurstPhotoScore(3, quality(80, 70, 80, sharpness = 70)),
+                BurstPhotoScore(1, quality(80, 70, 80, sharpness = 70))
             )
         )
         assertEquals(1, selected?.bestShotNumber)
