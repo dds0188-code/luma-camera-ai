@@ -99,6 +99,25 @@ object AestheticCompositionAdvisor {
         } else {
             (20.0 * (edgeClearance / 0.08).coerceIn(0.0, 1.0)).toInt()
         }
+        // Translate the desired subject shift into the opposite camera movement:
+        // panning right makes the scene move left in the preview, and tilting up
+        // makes the scene move down. Keep a dead zone to avoid twitchy micro-directions.
+        val movementCue = if (geometryValid && safeConfidence >= 0.45 && placementError > 0.12) {
+            val horizontal = when {
+                target.first - x > 0.07 -> "카메라를 왼쪽으로"
+                target.first - x < -0.07 -> "카메라를 오른쪽으로"
+                else -> null
+            }
+            val vertical = when {
+                target.second - y > 0.07 -> "위로 살짝"
+                target.second - y < -0.07 -> "아래로 살짝"
+                else -> null
+            }
+            val directions = listOfNotNull(horizontal, vertical)
+            if (directions.isEmpty()) "" else
+                "구도 위치를 맞추려면 " + directions.joinToString("·") + " 움직여 보세요."
+        } else ""
+
         val confidenceScore = (15.0 * safeConfidence).toInt()
         val clutterPenalty = (safeDistractionCount.coerceAtMost(3) * 3) +
             (if (overlapWarning) 5 else 0)
@@ -137,6 +156,7 @@ object AestheticCompositionAdvisor {
             grouped -> "주요 피사체가 한 프레임에 잘 모였어요 · 보조 요소가 주제를 돕는지 확인해 보세요."
             else -> "구도가 안정적이에요 · 배경을 한 번 더 정리하고 촬영해 보세요."
         }
-        return AestheticCompositionAdvice(score, grade, target.first, target.second, guidance)
+        val finalGuidance = listOf(guidance, movementCue).filter { it.isNotBlank() }.joinToString(" ")
+        return AestheticCompositionAdvice(score, grade, target.first, target.second, finalGuidance)
     }
 }
