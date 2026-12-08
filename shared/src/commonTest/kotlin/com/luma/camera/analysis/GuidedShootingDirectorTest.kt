@@ -16,7 +16,8 @@ class GuidedShootingDirectorTest {
         detected: Boolean = true,
         aspect: Double = 1.0,
         maxZoom: Float = 8f,
-        subjectCount: Int = 1
+        subjectCount: Int = 1,
+        confidence: Double = 1.0
     ) = GuidedShootingInput(
         intent = ShootingIntent.FOOD,
         cameraPitchDegrees = pitch,
@@ -28,7 +29,8 @@ class GuidedShootingDirectorTest {
         subjectCenterY = y,
         subjectDetected = detected,
         subjectAspectRatio = aspect,
-        visibleSubjectCount = subjectCount
+        visibleSubjectCount = subjectCount,
+        detectionConfidence = confidence
     )
 
     @Test fun startsWithAngleAndDoesNotSkipAheadOnOneGoodFrame() {
@@ -97,6 +99,34 @@ class GuidedShootingDirectorTest {
         repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.02, maxZoom = 2f, pitch = 55.0)) }
         assertEquals(GuidedStage.ZOOM, state.stage)
         assertEquals(2f, state.targetZoomRatio ?: Float.NaN)
+    }
+
+    @Test fun lowConfidenceFoodDetectionCannotLockAngleOrAdvanceStage() {
+        var state = GuidedShootingDirector.start(
+            input(detected = true, pitch = 45.0, area = 0.08, aspect = 0.6, confidence = 0.30)
+        )
+        assertEquals(45.0, state.targetPitchDegrees)
+        assertTrue(!state.targetDerivedFromSubject)
+        repeat(5) {
+            state = GuidedShootingDirector.advance(
+                state, input(detected = true, pitch = 45.0, area = 0.08, aspect = 0.6, confidence = 0.30)
+            )
+        }
+        assertEquals(GuidedStage.ANGLE, state.stage)
+        assertEquals(0, state.stableFrames)
+    }
+
+    @Test fun lowConfidenceSubjectCannotCompleteCompositionStage() {
+        var state = GuidedShootingDirector.start(input(area = 0.18))
+        repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.18)) }
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        repeat(5) {
+            state = GuidedShootingDirector.advance(
+                state, input(area = 0.18, confidence = 0.30)
+            )
+        }
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        assertEquals(0, state.stableFrames)
     }
 
     @Test fun foodAngleWaitsForSubjectBeforeLockingRecommendation() {
