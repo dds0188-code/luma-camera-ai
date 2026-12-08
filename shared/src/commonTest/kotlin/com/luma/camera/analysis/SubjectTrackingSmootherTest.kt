@@ -36,6 +36,33 @@ class SubjectTrackingSmootherTest {
         assertTrue(result.centerX < detected.centerX)
     }
 
+    @Test fun lowConfidenceSizeJumpDoesNotMakeGuideBoxPulse() {
+        val previous = TrackingBox(0.30, 0.30, 0.50, 0.60)
+        val detected = TrackingBox(0.10, 0.05, 0.90, 0.95)
+        val result = SubjectTrackingSmoother.update(previous, detected, 0.55)
+        val previousWidth = previous.right - previous.left
+        val resultWidth = result.right - result.left
+        assertTrue(resultWidth > previousWidth)
+        assertTrue(resultWidth < 0.35)
+    }
+
+    @Test fun nonFiniteConfidenceUsesConservativeSmoothing() {
+        val previous = TrackingBox(0.10, 0.20, 0.30, 0.50)
+        val detected = TrackingBox(0.70, 0.20, 0.90, 0.50)
+        val result = SubjectTrackingSmoother.update(previous, detected, Double.NaN)
+        assertTrue(result.centerX < 0.30)
+        assertTrue(result.centerX > previous.centerX)
+    }
+
+    @Test fun stableCenterCanFollowWhileBoxSizeRemainsCalm() {
+        val previous = TrackingBox(0.30, 0.30, 0.50, 0.60)
+        val detected = TrackingBox(0.35, 0.28, 0.65, 0.72)
+        val result = SubjectTrackingSmoother.update(previous, detected, 0.70)
+        assertTrue(result.centerX > previous.centerX)
+        assertTrue(result.centerX < detected.centerX)
+        assertTrue((result.right - result.left) < (detected.right - detected.left))
+    }
+
     @Test fun invalidAndOutOfFrameCoordinatesAreKeptSafe() {
         val result = SubjectTrackingSmoother.update(
             null,
