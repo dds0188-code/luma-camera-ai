@@ -47,8 +47,8 @@ object GuidedShootingDirector {
         return GuidedShootingState(
             stage = GuidedStage.ANGLE,
             targetPitchDegrees = pitch,
-            targetCenterX = preferredCompositionTarget(input).first,
-            targetCenterY = preferredCompositionTarget(input).second,
+            targetCenterX = compositionTarget(input, reliableSubject).first,
+            targetCenterY = compositionTarget(input, reliableSubject).second,
             instruction = angleInstruction(input.intent, pitch, reliableSubject),
             targetDerivedFromSubject = subjectBased
         )
@@ -78,7 +78,9 @@ object GuidedShootingDirector {
             ShootingIntent.PORTRAIT -> 4.0
             ShootingIntent.LANDSCAPE, ShootingIntent.ARCHITECTURE -> 3.0
         }
-        val initialCompositionTarget = preferredCompositionTarget(input)
+        // Never derive a precise placement target from a weak or missing detection.
+        // Use a calm scene-specific fallback until the subject is trustworthy.
+        val initialCompositionTarget = compositionTarget(input, reliableSubject)
         val targetY = if (previous.stage == GuidedStage.COMPOSITION) previous.targetCenterY else initialCompositionTarget.second
         val targetX = if (previous.stage == GuidedStage.COMPOSITION) previous.targetCenterX else initialCompositionTarget.first
 
@@ -117,10 +119,10 @@ object GuidedShootingDirector {
         } else nextStage
         val resolvedStable = if (resolvedStage != previous.stage) 0 else stable
         val compositionX = if (resolvedStage == GuidedStage.COMPOSITION && previous.stage != GuidedStage.COMPOSITION) {
-            preferredCompositionTarget(input).first
+            compositionTarget(input, reliableSubject).first
         } else targetX
         val compositionY = if (resolvedStage == GuidedStage.COMPOSITION && previous.stage != GuidedStage.COMPOSITION) {
-            preferredCompositionTarget(input).second
+            compositionTarget(input, reliableSubject).second
         } else targetY
 
         val instruction = when (resolvedStage) {
@@ -183,6 +185,18 @@ object GuidedShootingDirector {
         }
         val target = (current * sqrt(desiredArea / area).toFloat()).coerceIn(min, max)
         return target.takeIf { abs(it - current) >= 0.12f }
+    }
+
+    private fun compositionTarget(
+        input: GuidedShootingInput,
+        reliableSubject: Boolean
+    ): Pair<Double, Double> {
+        if (reliableSubject) return preferredCompositionTarget(input)
+        return when (input.intent) {
+            ShootingIntent.PORTRAIT -> 0.50 to 0.42
+            ShootingIntent.FOOD -> 0.50 to 0.54
+            ShootingIntent.LANDSCAPE, ShootingIntent.ARCHITECTURE -> 0.50 to 0.50
+        }
     }
 
     private fun preferredCompositionTarget(input: GuidedShootingInput): Pair<Double, Double> {
