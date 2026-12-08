@@ -312,17 +312,20 @@ object SubjectCompositionAnalyzer {
         )
         val people = matches("person", "face", "people", "human", "man", "woman", "child")
         val food = matches(
-            "food", "dish", "plate", "bowl", "cup", "coffee", "drink", "bottle",
-            "cake", "pizza", "sandwich", "fruit", "meal", "dessert", "bread",
-            "pastry", "sushi", "salad", "cutlery", "spoon", "fork"
+            "food", "dish", "plate", "bowl", "cup", "coffee", "drink", "beverage",
+            "bottle", "cake", "pizza", "sandwich", "fruit", "meal", "dessert",
+            "bread", "pastry", "sushi", "salad", "cutlery", "spoon", "fork",
+            "tableware", "drinkware", "ice cream", "hot dog", "baked goods"
         )
         val landscape = matches(
             "mountain", "tree", "plant", "forest", "lake", "water", "river",
-            "sea", "ocean", "flower", "field", "sunset", "sunrise", "sky"
+            "sea", "ocean", "flower", "field", "sunset", "sunrise", "sky",
+            "waterfall", "coast", "beach", "horizon", "terrain"
         )
         val architecture = matches(
             "building", "house", "bridge", "tower", "church", "architecture",
-            "facade", "column", "arch", "staircase", "window", "door", "roof"
+            "facade", "column", "arch", "staircase", "window", "door", "roof",
+            "skyscraper", "monument", "landmark", "dome", "structure"
         )
         val portrait = people || matches("clothing", "hair", "eye")
         val sceneAffinity = when (intent) {
