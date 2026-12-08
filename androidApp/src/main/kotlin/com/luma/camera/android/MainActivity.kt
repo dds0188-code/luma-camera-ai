@@ -91,6 +91,8 @@ import com.luma.camera.analysis.CompositionAnalyzer
 import com.luma.camera.analysis.CompositionInput
 import com.luma.camera.analysis.PhotoQualityAnalyzer
 import com.luma.camera.analysis.PhotoQualityInput
+import com.luma.camera.analysis.PhotoBurstSelector
+import com.luma.camera.analysis.BurstPhotoScore
 import com.luma.camera.analysis.SceneAdviceInput
 import com.luma.camera.analysis.SceneAdvisor
 import com.luma.camera.analysis.GuidedShootingDirector
@@ -1349,6 +1351,7 @@ private fun CameraPreview(
                     }
                 }
                 onCaptureStatus((if (lensFacing == CameraSelector.LENS_FACING_FRONT) "전면" else "후면") + " 카메라 연결됨 · 얼굴/장면 분석 및 터치 초점 준비")
+                val burstSavedUris = mutableListOf<Uri>()
                 fun captureNow(remainingShots: Int, totalShots: Int) {
                     val activeCapture = imageCapture
                     if (activeCapture == null) {
@@ -1361,21 +1364,48 @@ private fun CameraPreview(
                     onCaptureStatus(if (totalShots > 1) "연속 촬영 중 · ${completedShots + 1}/$totalShots" else "사진 촬영 중…")
                     saveCapture(activeCapture, context, mainExecutor,
                         onSaved = { uri ->
+                            burstSavedUris += uri
+                            Log.i(TAG, "Photo saved: $uri")
                             if (remainingShots > 1) {
                                 onCaptureStatus("연속 촬영 저장 중 · ${completedShots + 1}/$totalShots")
                                 captureNow(remainingShots - 1, totalShots)
                             } else {
                                 isCapturing = false
-                                onCaptureStatus("저장 완료 · 사진 품질 분석 중…")
-                                onPhotoQualitySummary("저장된 사진을 기기 안에서 분석하고 있습니다.")
+                                onCaptureStatus("저장 완료 · ${burstSavedUris.size}장 품질 분석 중…")
+                                onPhotoQualitySummary("${burstSavedUris.size}장의 사진을 기기 안에서 비교하고 있습니다.")
                                 onPhotoQualityLines(emptyList())
-                                analyzeSavedPhoto(uri, context, qualityExecutor, mainExecutor,
-                                    onResult = { result ->
-                                        onPhotoQualitySummary("종합 ${result.score}점 · 노출 ${result.exposureScore}점 · 명암 ${result.contrastScore}점 · 디테일 ${result.detailScore}점")
-                                        onPhotoQualityLines(result.suggestions)
-                                        onCaptureStatus(if (totalShots > 1) "${totalShots}장 저장 및 마지막 사진 분석 완료" else "저장 및 사진 품질 분석 완료 · 갤러리에서도 확인할 수 있습니다.")
-                                    },
-                                    onFailure = { message ->
+                                analyzeSavedPhotos(
+                                    uris = burstSavedUris.toList(),
+                                    context = context,
+                                    worker = qualityExecutor,
+                                    mainExecutor = mainExecutor,
+                                    onComplete = { scoredShots, failedCount ->
+                                        val selection = PhotoBurstSelector.select(scoredShots.map { (shot, result) ->
+                                            BurstPhotoScore(shotNumber = shot, quality = result)
+                                        })
+                                        if (selection == null) {
+                                            onPhotoQualitySummary("사진은 저장됐지만 품질을 비교하지 못했습니다.")
+                                            onPhotoQualityLines(listOf("저장된 사진을 갤러리에서 확인해 주세요."))
+                                            onCaptureStatus("사진 저장 완료 · 품질 분석 결과 없음")
+                                        } else {
+                                            val best = selection.bestQuality
+                                            val compared = scoredShots.size
+                                            val failureText = if (failedCount > 0) " · 분석 실패 ${failedCount}장" else ""
+                                            val bestLabel = if (totalShots > 1) "추천 ${selection.bestShotNumber}번 사진" else "촬영 사진"
+                                            onPhotoQualitySummary("$bestLabel · 종합 ${best.score}점 · 노출 ${best.exposureScore}점 · 명암 ${best.contrastScore}점 · 디테일 ${best.detailScore}점")
+                                            onPhotoQualityLines(
+                                                listOf("총 ${totalShots}장 중 ${compared}장 비교 완료$failureText") + best.suggestions
+                                            )
+                                            onCaptureStatus(
+                                                if (totalShots > 1) "${totalShots}장 저장 · ${selection.bestShotNumber}번 사진을 우선 추천합니다."
+                                                else "저장 및 사진 품질 분석 완료 · 갤러리에서도 확인할 수 있습니다."
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+                        },
+                        onFailure = { message ->
                                         onPhotoQualitySummary("사진은 저장됐지만 분석하지 못했습니다.")
                                         onPhotoQualityLines(listOf(message))
                                         onCaptureStatus("사진 저장 완료 · 품질 분석은 실패했습니다.")
@@ -1596,6 +1626,42 @@ private fun analyzeSavedPhoto(
             mainExecutor.execute { onFailure(message) }
         }
     }
+}
+
+/**
+ * Compares each saved frame off the UI thread and returns one-based shot numbers.
+ * A failed decode is skipped without preventing the remaining frames from being scored.
+ */
+private fun analyzeSavedPhotos(
+    uris: List<Uri>,
+    context: android.content.Context,
+    worker: java.util.concurrent.ExecutorService,
+    mainExecutor: Executor,
+    onComplete: (List<Pair<Int, com.luma.camera.analysis.PhotoQualityResult>>, Int) -> Unit
+) {
+    val results = mutableListOf<Pair<Int, com.luma.camera.analysis.PhotoQualityResult>>()
+    var failures = 0
+    fun analyzeNext(index: Int) {
+        if (index >= uris.size) {
+            onComplete(results.toList(), failures)
+            return
+        }
+        analyzeSavedPhoto(
+            uri = uris[index],
+            context = context,
+            worker = worker,
+            mainExecutor = mainExecutor,
+            onResult = { result ->
+                results += (index + 1) to result
+                analyzeNext(index + 1)
+            },
+            onFailure = {
+                failures++
+                analyzeNext(index + 1)
+            }
+        )
+    }
+    if (uris.isEmpty()) onComplete(emptyList(), 0) else analyzeNext(0)
 }
 
 private fun WhiteBalancePreset.toCamera2Mode(): Int = when (this) {
