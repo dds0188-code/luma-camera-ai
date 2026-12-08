@@ -110,6 +110,8 @@ import com.luma.camera.analysis.CaptureReadinessInput
 import com.luma.camera.analysis.CameraMotionSample
 import com.luma.camera.analysis.CameraStabilityAdvisor
 import com.luma.camera.analysis.SubjectTrackingSmoother
+import com.luma.camera.analysis.SubjectTrackStabilityState
+import com.luma.camera.analysis.SubjectTrackStabilityEstimator
 import com.luma.camera.analysis.SubjectMotionAnalyzer
 import com.luma.camera.analysis.SubjectMotionObservation
 import com.luma.camera.analysis.NightShootingAdvisor
@@ -271,6 +273,8 @@ private fun LumaCameraApplication() {
         faceArea = 0.0
     }
     LaunchedEffect(lensFacing) {
+        faceTrackStability = null
+        aiDetectionConfidence = 0.0
         previousSubjectMotionObservation = null
         subjectMotionSpeedPerSecond = null
         subjectMotionGuidance = ""
