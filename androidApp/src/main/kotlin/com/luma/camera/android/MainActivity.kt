@@ -249,7 +249,26 @@ private fun LumaCameraApplication() {
     LaunchedEffect(Unit) {
         if (!hasCameraPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
     }
+    LaunchedEffect(shootingIntent) {
+        // A subject track belongs to one scene mode only. Do not carry motion or
+        // lighting conclusions from a portrait into food/landscape/architecture.
+        previousSubjectMotionObservation = null
+        subjectMotionSpeedPerSecond = null
+        subjectMotionGuidance = ""
+        subjectLightingCondition = null
+        exposureRecommendation = null
+        suggestedExposureIndex = null
+        aiCompositionScore = 0
+        aiDetectionConfidence = 0.0
+        aiEdgeClearance = 0.0
+    }
     LaunchedEffect(lensFacing) {
+        previousSubjectMotionObservation = null
+        subjectMotionSpeedPerSecond = null
+        subjectMotionGuidance = ""
+        subjectLightingCondition = null
+        exposureRecommendation = null
+        suggestedExposureIndex = null
         manualExposureEnabled = false
         manualExposureSupported = false
         manualExposureAction = null
