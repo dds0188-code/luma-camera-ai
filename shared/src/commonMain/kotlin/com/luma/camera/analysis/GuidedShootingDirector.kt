@@ -17,7 +17,8 @@ data class GuidedShootingInput(
     val subjectDetected: Boolean,
     val subjectAspectRatio: Double = 1.0,
     val horizonTiltDegrees: Double = 0.0,
-    val visibleSubjectCount: Int = 1
+    val visibleSubjectCount: Int = 1,
+    val detectionConfidence: Double = 1.0
 )
 
 data class GuidedShootingState(
@@ -57,16 +58,18 @@ object GuidedShootingDirector {
         val minZoom = input.minZoomRatio.takeIf { it.isFinite() && it > 0f } ?: 1f
         val maxZoom = input.maxZoomRatio.takeIf { it.isFinite() && it >= minZoom } ?: minZoom
         val area = input.detectedObjectAreaRatio.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
+        val confidence = input.detectionConfidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
+        val reliableSubject = input.subjectDetected && confidence >= 0.45
         val centerX = safeUnit(input.subjectCenterX, 0.5)
         val centerY = safeUnit(input.subjectCenterY, 0.5)
         val targetPitch = if (
             previous.stage == GuidedStage.ANGLE &&
             input.intent == ShootingIntent.FOOD &&
             !previous.targetDerivedFromSubject &&
-            input.subjectDetected
+            reliableSubject
         ) recommendedPitch(input) else previous.targetPitchDegrees
         val targetDerivedFromSubject = previous.targetDerivedFromSubject ||
-            (input.intent == ShootingIntent.FOOD && input.subjectDetected)
+            (input.intent == ShootingIntent.FOOD && reliableSubject)
         val targetZoomExisting = previous.targetZoomRatio
         val pitchTolerance = when (input.intent) {
             ShootingIntent.FOOD -> 7.0
@@ -86,9 +89,9 @@ object GuidedShootingDirector {
         val satisfied = when (previous.stage) {
             GuidedStage.ANGLE -> abs(safePitch - targetPitch) <= pitchTolerance &&
                 (!levelScene || roll <= 2.0) &&
-                (input.intent != ShootingIntent.FOOD || input.subjectDetected)
+                (input.intent != ShootingIntent.FOOD || reliableSubject)
             GuidedStage.ZOOM -> targetZoomExisting == null || abs(safeZoom - targetZoomExisting) <= 0.10f
-            GuidedStage.COMPOSITION -> input.subjectDetected &&
+            GuidedStage.COMPOSITION -> reliableSubject &&
                 abs(centerX - previous.targetCenterX) <= 0.075 &&
                 abs(centerY - previous.targetCenterY) <= 0.11
             GuidedStage.READY -> true
@@ -122,7 +125,7 @@ object GuidedShootingDirector {
             GuidedStage.ANGLE -> angleInstruction(input.intent, targetPitch, input.subjectDetected)
             GuidedStage.ZOOM -> "2단계 · 각도 확인 완료 · 배율을 " + "%.1f".format(targetZoom ?: safeZoom) + "×에 맞춰보세요."
             GuidedStage.COMPOSITION -> if (!input.subjectDetected) {
-                "3단계 · 주요 피사체를 화면에 담아주세요. 감지되면 배치 위치를 안내합니다."
+                "3단계 · 주요 피사체를 화면에 담아주세요. 안정적으로 인식되면 배치 위치를 안내합니다."
             } else {
                 val side = if (compositionX < 0.5) "왼쪽" else "오른쪽"
                 val vertical = if (compositionY < 0.5) "위쪽" else "아래쪽"
