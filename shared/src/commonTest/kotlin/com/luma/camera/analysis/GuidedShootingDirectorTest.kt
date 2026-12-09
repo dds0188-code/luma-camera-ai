@@ -102,6 +102,27 @@ class GuidedShootingDirectorTest {
         assertNull(state.targetZoomRatio)
     }
 
+    @Test fun zoomStageRequiresReliableSubjectToConfirmAlignedMagnification() {
+        var state = GuidedShootingDirector.start(input(area = 0.045, pitch = 55.0))
+        repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.045, pitch = 55.0)) }
+        assertEquals(GuidedStage.ZOOM, state.stage)
+        val target = assertNotNull(state.targetZoomRatio)
+
+        repeat(4) {
+            state = GuidedShootingDirector.advance(
+                state,
+                input(area = 0.045, zoom = target, detected = false, confidence = 0.0)
+            )
+        }
+        assertEquals(GuidedStage.ZOOM, state.stage)
+        assertEquals(0, state.stableFrames)
+
+        repeat(3) {
+            state = GuidedShootingDirector.advance(state, input(area = 0.045, zoom = target))
+        }
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+    }
+
     @Test fun oneZoomRecommendationIsLimitedToTwoTimesCurrentMagnification() {
         var state = GuidedShootingDirector.start(input(area = 0.012, maxZoom = 8f, pitch = 55.0))
         repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.012, maxZoom = 8f, pitch = 55.0)) }
@@ -390,13 +411,14 @@ class GuidedShootingDirectorTest {
 
         val zoom = assertNotNull(state.targetZoomRatio)
         val lost = landscape.copy(subjectDetected = false, detectionConfidence = 0.0)
-        repeat(3) { state = GuidedShootingDirector.advance(state, lost.copy(currentZoomRatio = zoom)) }
-        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        repeat(4) { state = GuidedShootingDirector.advance(state, lost.copy(currentZoomRatio = zoom)) }
+        assertEquals(GuidedStage.ZOOM, state.stage)
+        assertEquals(0, state.stableFrames)
         assertTrue(!state.targetDerivedFromSubject)
-        assertEquals(0.50, state.targetCenterX, 0.001)
 
         val reacquired = landscape.copy(subjectDetected = true, detectionConfidence = 0.92)
-        state = GuidedShootingDirector.advance(state, reacquired)
+        repeat(3) { state = GuidedShootingDirector.advance(state, reacquired.copy(currentZoomRatio = zoom)) }
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
         assertEquals(0.38, state.targetCenterX, 0.001)
         assertEquals(0.38, state.targetCenterY, 0.001)
         assertTrue(state.targetDerivedFromSubject)
