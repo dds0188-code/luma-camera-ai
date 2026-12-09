@@ -161,6 +161,23 @@ class AestheticCompositionAdvisorTest {
         )
         assertTrue(advice.guidance.contains("프레임 가장자리"))
     }
+    @Test fun edgeWarningNamesTheSpecificTightFrameSide() {
+        val cases = listOf(
+            CompositionFrameMargins(0.01, 0.10, 0.10, 0.10) to "왼쪽 가장자리",
+            CompositionFrameMargins(0.10, 0.10, 0.01, 0.10) to "오른쪽 가장자리",
+            CompositionFrameMargins(0.10, 0.01, 0.10, 0.10) to "위쪽 가장자리",
+            CompositionFrameMargins(0.10, 0.10, 0.10, 0.01) to "아래쪽 가장자리"
+        )
+        cases.forEach { (margins, expected) ->
+            val advice = AestheticCompositionAdvisor.evaluate(
+                intent = ShootingIntent.FOOD, centerX = 0.50, centerY = 0.54,
+                areaRatio = 0.20, edgeClearanceRatio = 0.12, confidence = 0.95,
+                backgroundDistractionCount = 0, overlapWarning = false, grouped = false,
+                frameMargins = margins
+            )
+            assertTrue(advice.guidance.contains(expected), advice.guidance)
+        }
+    }
     @Test fun invalidDirectionalMarginsFallBackToScalarEdgeClearance() {
         val withoutMargins = AestheticCompositionAdvisor.evaluate(
             intent = ShootingIntent.FOOD,
