@@ -70,8 +70,6 @@ object GuidedShootingDirector {
             !previous.targetDerivedFromSubject &&
             reliableSubject
         ) recommendedPitch(input) else previous.targetPitchDegrees
-        val targetDerivedFromSubject = previous.targetDerivedFromSubject ||
-            (input.intent == ShootingIntent.FOOD && reliableSubject)
         val targetZoomExisting = previous.targetZoomRatio
         val pitchTolerance = when (input.intent) {
             ShootingIntent.FOOD -> 7.0
@@ -95,7 +93,11 @@ object GuidedShootingDirector {
             previous.stage == GuidedStage.COMPOSITION -> previous.targetCenterX
             else -> initialCompositionTarget.first
         }
-        val compositionTargetDerived = previous.targetDerivedFromSubject || reliableSubject
+        val compositionTargetDerived = when {
+            previous.stage == GuidedStage.COMPOSITION -> previous.targetDerivedFromSubject || reliableSubject
+            resolvedStage == GuidedStage.COMPOSITION -> reliableSubject
+            else -> false
+        }
 
         if (previous.stage == GuidedStage.READY) {
             return previous.copy(instruction = "4단계 · 촬영 준비 완료 · 초점, 노출, 수평과 배경 가장자리를 확인하세요.")
@@ -169,7 +171,7 @@ object GuidedShootingDirector {
             targetCenterX = compositionX,
             targetCenterY = compositionY,
             instruction = instruction,
-            targetDerivedFromSubject = targetDerivedFromSubject || compositionTargetDerived
+            targetDerivedFromSubject = compositionTargetDerived
         )
     }
 
