@@ -18,20 +18,24 @@ class SubjectTrackingSmootherTest {
         assertTrue(result.centerX < detected.centerX)
     }
 
-    @Test fun lowConfidenceLargeJumpIsDampedToAvoidTargetSwitchFlicker() {
+    @Test fun lowConfidenceLargeJumpHoldsIncumbentToPreventTargetSwitch() {
         val previous = TrackingBox(0.10, 0.20, 0.30, 0.50)
         val detected = TrackingBox(0.70, 0.20, 0.90, 0.50)
         val result = SubjectTrackingSmoother.update(previous, detected, 0.35)
-        assertTrue(result.centerX < 0.30)
-        assertTrue(result.centerX > previous.centerX)
+        assertEquals(previous, result)
+    }
+
+    @Test fun mediumConfidenceLargeJumpAlsoHoldsIncumbent() {
+        val previous = TrackingBox(0.10, 0.20, 0.30, 0.50)
+        val detected = TrackingBox(0.70, 0.20, 0.90, 0.50)
+        val result = SubjectTrackingSmoother.update(previous, detected, 0.77)
+        assertEquals(previous, result)
     }
 
     @Test fun highConfidenceCanRecoverFromLargeRealMovement() {
         val previous = TrackingBox(0.10, 0.20, 0.30, 0.50)
         val detected = TrackingBox(0.70, 0.20, 0.90, 0.50)
         val result = SubjectTrackingSmoother.update(previous, detected, 0.96)
-        // The adaptive filter moves 48% toward a trusted detection in one frame.
-        // It should react decisively without pretending to snap fully to the new box.
         assertTrue(result.centerX > 0.45)
         assertTrue(result.centerX < detected.centerX)
     }
@@ -50,8 +54,7 @@ class SubjectTrackingSmootherTest {
         val previous = TrackingBox(0.10, 0.20, 0.30, 0.50)
         val detected = TrackingBox(0.70, 0.20, 0.90, 0.50)
         val result = SubjectTrackingSmoother.update(previous, detected, Double.NaN)
-        assertTrue(result.centerX < 0.30)
-        assertTrue(result.centerX > previous.centerX)
+        assertEquals(previous, result)
     }
 
     @Test fun stableCenterCanFollowWhileBoxSizeRemainsCalm() {
