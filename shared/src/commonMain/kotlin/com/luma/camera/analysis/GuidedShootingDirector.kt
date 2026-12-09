@@ -29,7 +29,8 @@ data class GuidedShootingState(
     val targetCenterX: Double = 0.62,
     val targetCenterY: Double = 0.50,
     val instruction: String = "촬영 장면을 분석하고 있습니다.",
-    val targetDerivedFromSubject: Boolean = false
+    val targetDerivedFromSubject: Boolean = false,
+    val angleTargetDerivedFromSubject: Boolean = false
 )
 
 /**
@@ -50,7 +51,8 @@ object GuidedShootingDirector {
             targetCenterX = compositionTarget(input, reliableSubject).first,
             targetCenterY = compositionTarget(input, reliableSubject).second,
             instruction = angleInstruction(input.intent, pitch, reliableSubject),
-            targetDerivedFromSubject = subjectBased
+            targetDerivedFromSubject = false,
+            angleTargetDerivedFromSubject = subjectBased
         )
     }
 
@@ -67,7 +69,7 @@ object GuidedShootingDirector {
         val targetPitch = if (
             previous.stage == GuidedStage.ANGLE &&
             input.intent == ShootingIntent.FOOD &&
-            !previous.targetDerivedFromSubject &&
+            !previous.angleTargetDerivedFromSubject &&
             reliableSubject
         ) recommendedPitch(input) else previous.targetPitchDegrees
         val targetZoomExisting = previous.targetZoomRatio
@@ -171,7 +173,9 @@ object GuidedShootingDirector {
             targetCenterX = compositionX,
             targetCenterY = compositionY,
             instruction = instruction,
-            targetDerivedFromSubject = compositionTargetDerived
+            targetDerivedFromSubject = compositionTargetDerived,
+            angleTargetDerivedFromSubject = previous.angleTargetDerivedFromSubject ||
+                (previous.stage == GuidedStage.ANGLE && reliableSubject)
         )
     }
 
