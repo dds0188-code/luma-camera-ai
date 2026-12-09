@@ -1,6 +1,5 @@
 package com.luma.camera.analysis
 
-import kotlin.math.abs
 import kotlin.math.hypot
 
 data class TrackingBox(
@@ -39,10 +38,14 @@ object SubjectTrackingSmoother {
         )
         val distance = hypot(next.centerX - old.centerX, next.centerY - old.centerY)
 
+        // A low-confidence detection far from the incumbent is more likely to be a
+        // one-frame target switch than genuine subject motion. Hold the incumbent
+        // instead of slowly dragging the guide toward the wrong object.
+        if (distance > 0.30 && trust < 0.78) return old
+
         // Separate center motion from box resizing. Detector boxes often breathe by a few
         // pixels even when the subject is still; the overlay should not pulse with them.
         val centerAlpha = when {
-            distance > 0.30 && trust < 0.78 -> 0.12
             trust >= 0.85 -> 0.48
             trust >= 0.65 -> 0.36
             trust >= 0.45 -> 0.25
