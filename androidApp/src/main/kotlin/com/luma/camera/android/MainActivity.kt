@@ -89,6 +89,8 @@ import com.luma.camera.analysis.ZebraExposureAnalyzer
 import com.luma.camera.analysis.ZebraMark
 import com.luma.camera.analysis.CompositionAnalyzer
 import com.luma.camera.analysis.CompositionInput
+import com.luma.camera.analysis.AestheticCompositionAdvisor
+import com.luma.camera.analysis.CompositionFrameMargins
 import com.luma.camera.analysis.PhotoQualityAnalyzer
 import com.luma.camera.analysis.PhotoQualityInput
 import com.luma.camera.analysis.PhotoBurstSelector
@@ -790,10 +792,29 @@ private fun LumaCameraApplication() {
                             exposureRecommendation = suggestion?.let { it.title + " · " + it.reason }
                             suggestedExposureIndex = suggestion?.targetIndex
                         }
-                        aiCompositionScore = 70
-                        aiDetectionConfidence = faceTrack.confidence
+                        val faceConfidence = faceTrack.confidence
                         aiEdgeClearance = minOf(mapped.left, mapped.top, 1.0 - mapped.right, 1.0 - mapped.bottom).coerceAtLeast(0.0)
-                        faceGuidance = "얼굴 피사체 감지 · " + (stableFaceLighting?.guidance ?: "구도 분석 중")
+                        val portraitAdvice = AestheticCompositionAdvisor.evaluate(
+                            intent = ShootingIntent.PORTRAIT,
+                            centerX = mappedX,
+                            centerY = mappedY,
+                            areaRatio = mappedArea,
+                            edgeClearanceRatio = aiEdgeClearance,
+                            confidence = faceConfidence,
+                            backgroundDistractionCount = 0,
+                            overlapWarning = false,
+                            grouped = false,
+                            frameMargins = CompositionFrameMargins(
+                                left = mapped.left,
+                                top = mapped.top,
+                                right = 1.0 - mapped.right,
+                                bottom = 1.0 - mapped.bottom
+                            )
+                        )
+                        aiCompositionScore = portraitAdvice.score
+                        aiDetectionConfidence = faceConfidence
+                        faceGuidance = "얼굴 피사체 감지 · ${portraitAdvice.grade} ${portraitAdvice.score}점 · " +
+                            portraitAdvice.guidance + (stableFaceLighting?.guidance?.let { " 조명: $it" } ?: "")
                     },
                     onFaceLost = { guidedAnalysisFrame += 1L; faceTrackStability = null; aiDetectionConfidence = 0.0; faceArea = 0.0; aiGuideAreaRatio = 0.0; subjectLightingCondition = null; exposureRecommendation = null; suggestedExposureIndex = null; previousSubjectMotionObservation = null; subjectMotionGuidance = ""; subjectMotionSpeedPerSecond = null; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
                     onFocusPoint = { x, y -> focusPointX = x; focusPointY = y; focusPointVisible = true },
