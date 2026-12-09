@@ -106,8 +106,13 @@ object AestheticCompositionAdvisor {
                 ShootingIntent.FOOD -> (left + top + right + bottom) / 4.0
                 ShootingIntent.LANDSCAPE -> (left * 1.1 + top + right * 1.1 + bottom) / 4.2
                 ShootingIntent.ARCHITECTURE -> {
-                    val balance = 1.0 - abs(left - right)
-                    (left + right + top * 0.8 + bottom * 0.8) / 3.6 * 0.75 + balance * 0.25
+                    // Architectural framing benefits from deliberate symmetry on both axes.
+                    // Compare normalized margin scores so a small but real imbalance is visible.
+                    val horizontalBalance = 1.0 - abs(left - right)
+                    val verticalBalance = 1.0 - abs(top - bottom)
+                    val symmetry = (horizontalBalance + verticalBalance) / 2.0
+                    val marginCoverage = (left + right + top * 0.8 + bottom * 0.8) / 3.6
+                    marginCoverage * 0.65 + symmetry * 0.35
                 }
                 null -> (left + top + right + bottom) / 4.0
             }
@@ -155,6 +160,13 @@ object AestheticCompositionAdvisor {
         val guidance = when {
             !geometryValid || safeConfidence < 0.45 -> "피사체 인식이 불안정해 구도 점수를 확정할 수 없어요 · 카메라를 잠시 고정하고 대상을 다시 잡아주세요."
             effectiveEdgeClearance < 0.035 -> (edgeGuidance ?: "프레임 가장자리 여백을 조금 더 확보하세요.") + " 인스타그램 피드에서 답답하게 잘리지 않도록 한 걸음 물러나 보세요."
+            intent == ShootingIntent.ARCHITECTURE && margins != null &&
+                (abs(margins.left - margins.right) > 0.10 || abs(margins.top - margins.bottom) > 0.10) ->
+                if (abs(margins.left - margins.right) >= abs(margins.top - margins.bottom)) {
+                    "건축물의 좌우 여백이 비대칭이에요 · 중앙 축을 기준으로 카메라 위치를 미세 조정해 수직선과 양쪽 공간을 균형 있게 맞춰보세요."
+                } else {
+                    "건축물의 위아래 여백이 비대칭이에요 · 건물의 중심 높이를 정리해 프레임 안의 균형을 맞춰보세요."
+                }
             backgroundDistractionCount > 0 -> "배경 윤곽이 피사체에 붙어 보여요 · 좌우로 조금 이동해 배경을 정리해 보세요."
             overlapWarning -> "겹친 윤곽을 분리해 보세요 · 카메라 위치를 옆으로 바꾸면 입체감이 살아날 수 있어요."
             area < idealMin -> "피사체 존재감이 약해요 · 한 단계 가까이 가되 주변 여백은 남겨보세요."
