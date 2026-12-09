@@ -159,7 +159,7 @@ class AestheticCompositionAdvisorTest {
             grouped = false,
             frameMargins = CompositionFrameMargins(0.10, 0.01, 0.10, 0.10)
         )
-        assertTrue(advice.guidance.contains("프레임 가장자리"))
+        assertTrue(advice.guidance.contains("위쪽 가장자리"))
     }
     @Test fun edgeWarningNamesTheSpecificTightFrameSide() {
         val cases = listOf(
