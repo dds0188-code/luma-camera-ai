@@ -310,6 +310,26 @@ class SubjectCompositionAnalyzerTest {
         assertTrue(result?.guidance?.contains("배경 물체") == true)
     }
 
+    @Test fun identifiesWhichSubjectContourTouchesTheBackgroundObject() {
+        val cup = DetectedSubjectInput(0.32, 0.32, 0.62, 0.70, "Cup", 0.93)
+        val cases = listOf(
+            DetectedSubjectInput(0.40, 0.08, 0.54, 0.31, "Wall", 0.96) to "위쪽 윤곽",
+            DetectedSubjectInput(0.40, 0.71, 0.54, 0.94, "Wall", 0.96) to "아래쪽 윤곽",
+            DetectedSubjectInput(0.10, 0.40, 0.31, 0.62, "Wall", 0.96) to "왼쪽 윤곽",
+            DetectedSubjectInput(0.63, 0.40, 0.84, 0.62, "Wall", 0.96) to "오른쪽 윤곽"
+        )
+        cases.forEach { (background, expectedSide) ->
+            val result = SubjectCompositionAnalyzer.analyze(
+                listOf(cup, background),
+                previousCenterX = 0.47,
+                previousCenterY = 0.51,
+                previousLabel = "Cup"
+            )
+            assertEquals("Cup", result?.label)
+            assertTrue(result?.guidance?.contains(expectedSide) == true, "Expected $expectedSide in: ${result?.guidance}")
+        }
+    }
+
     @Test fun ignoresDistantBackgroundObjectWhenCheckingTangencies() {
         val cup = DetectedSubjectInput(0.30, 0.32, 0.60, 0.70, "Cup", 0.93)
         val plant = DetectedSubjectInput(0.82, 0.08, 0.96, 0.28, "Plant", 0.90)
