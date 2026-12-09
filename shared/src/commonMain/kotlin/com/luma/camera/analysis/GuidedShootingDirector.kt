@@ -234,7 +234,7 @@ object GuidedShootingDirector {
             } else {
                 preferredThird(centerX) to 0.54
             }
-            ShootingIntent.LANDSCAPE -> preferredThird(centerX) to if (centerY < 0.5) 0.38 else 0.62
+            ShootingIntent.LANDSCAPE -> preferredThird(centerX) to if (centerY < 0.5) 0.62 else 0.38
             ShootingIntent.ARCHITECTURE -> 0.50 to 0.50
         }
     }
