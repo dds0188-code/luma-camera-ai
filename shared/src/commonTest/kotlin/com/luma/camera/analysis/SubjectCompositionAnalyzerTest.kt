@@ -486,4 +486,46 @@ class SubjectCompositionAnalyzerTest {
     }
 
 
+
+    @Test fun foodModeRecognizesBroaderEverydayMealLabels() {
+        val table = DetectedSubjectInput(0.02, 0.08, 0.98, 0.94, "Table", 0.99)
+        val fries = DetectedSubjectInput(0.34, 0.28, 0.68, 0.72, "French fries", 0.86)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(table, fries),
+            intent = ShootingIntent.FOOD
+        )
+        assertEquals("French fries", result?.label)
+    }
+
+    @Test fun foodModeRecognizesCommonAsianMealLabels() {
+        val table = DetectedSubjectInput(0.02, 0.08, 0.98, 0.94, "Table", 0.99)
+        val ramen = DetectedSubjectInput(0.34, 0.28, 0.68, 0.72, "Ramen", 0.86)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(table, ramen),
+            intent = ShootingIntent.FOOD
+        )
+        assertEquals("Ramen", result?.label)
+    }
+
+    @Test fun architectureModeRecognizesInteriorAndStructuralDetails() {
+        val sky = DetectedSubjectInput(0.0, 0.0, 1.0, 0.48, "Sky", 0.99)
+        val person = DetectedSubjectInput(0.08, 0.18, 0.54, 0.92, "Person", 0.98)
+        val interior = DetectedSubjectInput(0.36, 0.08, 0.94, 0.94, "Interior design", 0.85)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(sky, person, interior),
+            intent = ShootingIntent.ARCHITECTURE
+        )
+        assertEquals("Interior design", result?.label)
+    }
+
+    @Test fun architectureModeRecognizesBalconyAndRailingDetails() {
+        val person = DetectedSubjectInput(0.08, 0.18, 0.54, 0.92, "Person", 0.98)
+        val railing = DetectedSubjectInput(0.36, 0.08, 0.94, 0.94, "Railing", 0.85)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(person, railing),
+            intent = ShootingIntent.ARCHITECTURE
+        )
+        assertEquals("Railing", result?.label)
+    }
+
 }
