@@ -276,7 +276,15 @@ object SubjectCompositionAnalyzer {
             }
         }
         if (backgroundDistractors.isNotEmpty()) {
-            relationships.add("주 피사체 가장자리에 배경 물체가 붙어 보일 수 있어요 · 카메라를 좌우나 위아래로 조금 옮겨 윤곽을 분리해 보세요.")
+            val tangentGuidance = backgroundDistractors.mapNotNull { candidate ->
+                edgeTangentSide(chosen, candidate)?.let { side ->
+                    "배경 물체가 주 피사체의 " + side + " 윤곽에 붙어 보여요 · 프레이밍을 조금 바꿔 두 윤곽 사이에 여백을 만들어 보세요."
+                }
+            }.distinct()
+            relationships.add(
+                tangentGuidance.takeIf { it.isNotEmpty() }?.joinToString(" ")
+                    ?: "주 피사체 가장자리에 배경 물체가 붙어 보일 수 있어요 · 프레이밍을 조금 바꿔 윤곽을 분리해 보세요."
+            )
         }
         // Avoid issuing precise composition instructions from a weak detector result.
         // Keep the tracked box available, but ask for a steadier/larger view instead.
@@ -429,7 +437,7 @@ object SubjectCompositionAnalyzer {
         return sceneAffinity.coerceIn(0.35, 1.5)
     }
 
-    private fun isEdgeTangent(a: Candidate, b: Candidate): Boolean {
+    private fun edgeTangentSide(a: Candidate, b: Candidate): String? {
         val horizontalOverlap = (minOf(a.subject.right, b.subject.right) - maxOf(a.subject.left, b.subject.left))
             .coerceAtLeast(0.0)
         val verticalOverlap = (minOf(a.subject.bottom, b.subject.bottom) - maxOf(a.subject.top, b.subject.top))
@@ -438,9 +446,22 @@ object SubjectCompositionAnalyzer {
         val verticalRatio = verticalOverlap / minOf(a.height, b.height).coerceAtLeast(0.001)
         val verticalGap = maxOf(0.0, maxOf(a.subject.top, b.subject.top) - minOf(a.subject.bottom, b.subject.bottom))
         val horizontalGap = maxOf(0.0, maxOf(a.subject.left, b.subject.left) - minOf(a.subject.right, b.subject.right))
-        return (horizontalRatio >= 0.45 && verticalGap <= 0.045) ||
-            (verticalRatio >= 0.45 && horizontalGap <= 0.045)
+        val verticalTangent = horizontalRatio >= 0.45 && verticalGap <= 0.045
+        val horizontalTangent = verticalRatio >= 0.45 && horizontalGap <= 0.045
+        return when {
+            verticalTangent && horizontalTangent -> if (verticalGap <= horizontalGap) {
+                if (b.centerY < a.centerY) "위쪽" else "아래쪽"
+            } else {
+                if (b.centerX < a.centerX) "왼쪽" else "오른쪽"
+            }
+            verticalTangent -> if (b.centerY < a.centerY) "위쪽" else "아래쪽"
+            horizontalTangent -> if (b.centerX < a.centerX) "왼쪽" else "오른쪽"
+            else -> null
+        }
     }
+
+    private fun isEdgeTangent(a: Candidate, b: Candidate): Boolean =
+        edgeTangentSide(a, b) != null
 
     private fun intersectionOverUnion(a: Candidate, b: Candidate): Double {
         val left = maxOf(a.subject.left, b.subject.left)
