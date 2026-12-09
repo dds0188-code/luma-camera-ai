@@ -450,7 +450,7 @@ private fun LumaCameraApplication() {
             // A hard-coded portrait confidence would incorrectly clear the readiness gate
             // during weak or recently reacquired face detections.
             detectionConfidence = aiDetectionConfidence,
-            compositionScore = if (shootingIntent == ShootingIntent.PORTRAIT) 70 else aiCompositionScore,
+            compositionScore = aiCompositionScore,
             edgeClearanceRatio = aiEdgeClearance,
             horizonTiltDegrees = horizonTilt.toDouble(),
             stableFrames = if (guidedShootingState?.stage == GuidedStage.READY) 3 else guidedShootingState?.stableFrames ?: 0,
