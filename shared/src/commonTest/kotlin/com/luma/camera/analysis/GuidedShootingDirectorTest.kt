@@ -275,8 +275,8 @@ class GuidedShootingDirectorTest {
         )
         val lower = upper.copy(subjectCenterY = 0.78)
         assertEquals(0.38, GuidedShootingDirector.start(upper).targetCenterX, 0.001)
-        assertEquals(0.38, GuidedShootingDirector.start(upper).targetCenterY, 0.001)
-        assertEquals(0.62, GuidedShootingDirector.start(lower).targetCenterY, 0.001)
+        assertEquals(0.62, GuidedShootingDirector.start(upper).targetCenterY, 0.001)
+        assertEquals(0.38, GuidedShootingDirector.start(lower).targetCenterY, 0.001)
     }
 
     @Test fun multiDishFoodCompositionUsesCenteredGroupTarget() {
