@@ -444,7 +444,10 @@ private fun LumaCameraApplication() {
     val captureReadiness = CaptureReadinessAdvisor.evaluate(
         CaptureReadinessInput(
             subjectDetected = guidedSubjectDetected,
-            detectionConfidence = if (shootingIntent == ShootingIntent.PORTRAIT) 0.99 else aiDetectionConfidence,
+            // Use the same temporally stabilized confidence shown by the live tracker.
+            // A hard-coded portrait confidence would incorrectly clear the readiness gate
+            // during weak or recently reacquired face detections.
+            detectionConfidence = aiDetectionConfidence,
             compositionScore = if (shootingIntent == ShootingIntent.PORTRAIT) 70 else aiCompositionScore,
             edgeClearanceRatio = aiEdgeClearance,
             horizonTiltDegrees = horizonTilt.toDouble(),
