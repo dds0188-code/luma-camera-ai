@@ -154,7 +154,7 @@ object AestheticCompositionAdvisor {
         }
         val guidance = when {
             !geometryValid || safeConfidence < 0.45 -> "피사체 인식이 불안정해 구도 점수를 확정할 수 없어요 · 카메라를 잠시 고정하고 대상을 다시 잡아주세요."
-            effectiveEdgeClearance < 0.035 -> edgeGuidance + " 인스타그램 피드에서 답답하게 잘리지 않도록 한 걸음 물러나 보세요."
+            effectiveEdgeClearance < 0.035 -> (edgeGuidance ?: "프레임 가장자리 여백을 조금 더 확보하세요.") + " 인스타그램 피드에서 답답하게 잘리지 않도록 한 걸음 물러나 보세요."
             backgroundDistractionCount > 0 -> "배경 윤곽이 피사체에 붙어 보여요 · 좌우로 조금 이동해 배경을 정리해 보세요."
             overlapWarning -> "겹친 윤곽을 분리해 보세요 · 카메라 위치를 옆으로 바꾸면 입체감이 살아날 수 있어요."
             area < idealMin -> "피사체 존재감이 약해요 · 한 단계 가까이 가되 주변 여백은 남겨보세요."
