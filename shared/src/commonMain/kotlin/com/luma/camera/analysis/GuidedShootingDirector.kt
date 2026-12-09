@@ -154,7 +154,7 @@ object GuidedShootingDirector {
                 val vertical = if (compositionY < 0.5) "위쪽" else "아래쪽"
                 when (input.intent) {
                     ShootingIntent.PORTRAIT -> "3단계 · 인물의 눈 위치를 상단 기준선에 맞추고 머리 위 여백을 정리하세요."
-                    ShootingIntent.FOOD -> if (input.visibleSubjectCount >= 3) {
+                    ShootingIntent.FOOD -> if (input.visibleSubjectCount >= 2) {
                         "3단계 · 음식과 소품 묶음을 중앙에 안정적으로 배치하고 접시 가장자리 여백을 확인하세요."
                     } else {
                         "3단계 · 주 피사체를 " + side + " 삼분할 지점에 두고 음식이 향하는 쪽 여백을 남겨보세요."
@@ -229,7 +229,7 @@ object GuidedShootingDirector {
         val centerY = safeUnit(input.subjectCenterY, 0.5)
         return when (input.intent) {
             ShootingIntent.PORTRAIT -> preferredThird(centerX) to 0.42
-            ShootingIntent.FOOD -> if (input.visibleSubjectCount >= 3) {
+            ShootingIntent.FOOD -> if (input.visibleSubjectCount >= 2) {
                 0.50 to 0.54
             } else {
                 preferredThird(centerX) to 0.54
