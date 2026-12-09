@@ -146,6 +146,50 @@ class AestheticCompositionAdvisorTest {
         assertTrue(balanced.score > unbalanced.score)
     }
 
+    @Test fun architectureScoreRewardsBalancedMarginsOnBothAxes() {
+        val balanced = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.ARCHITECTURE,
+            centerX = 0.50,
+            centerY = 0.50,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.05,
+            confidence = 0.95,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false,
+            frameMargins = CompositionFrameMargins(0.125, 0.125, 0.125, 0.125)
+        )
+        val verticallyUnbalanced = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.ARCHITECTURE,
+            centerX = 0.50,
+            centerY = 0.50,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.05,
+            confidence = 0.95,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false,
+            frameMargins = CompositionFrameMargins(0.125, 0.05, 0.125, 0.20)
+        )
+        assertTrue(balanced.score > verticallyUnbalanced.score)
+    }
+
+    @Test fun architectureGuidanceIdentifiesVerticalMarginImbalance() {
+        val advice = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.ARCHITECTURE,
+            centerX = 0.50,
+            centerY = 0.50,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.05,
+            confidence = 0.95,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false,
+            frameMargins = CompositionFrameMargins(0.125, 0.05, 0.125, 0.20)
+        )
+        assertTrue(advice.guidance.contains("위아래 여백이 비대칭"))
+    }
+
     @Test fun tightDirectionalFrameMarginDrivesEdgeWarningEvenWhenScalarClearanceIsHigh() {
         val advice = AestheticCompositionAdvisor.evaluate(
             intent = ShootingIntent.FOOD,
