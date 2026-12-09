@@ -24,9 +24,9 @@ data class CompositionFrameMargins(
 )
 
 object AestheticCompositionAdvisor {
-    private const val MOVEMENT_DEAD_ZONE = 0.10
+    private const val MOVEMENT_DEAD_ZONE = 0.07
     private const val MIN_MOVEMENT_CONFIDENCE = 0.45
-    private const val MIN_MOVEMENT_ERROR = 0.16
+    private const val MIN_MOVEMENT_ERROR = 0.12
 
     fun evaluate(
         intent: ShootingIntent?,
@@ -133,8 +133,8 @@ object AestheticCompositionAdvisor {
                 else -> null
             }
             val vertical = when {
-                target.second - y > MOVEMENT_DEAD_ZONE -> "위로 살짝"
-                target.second - y < -MOVEMENT_DEAD_ZONE -> "아래로 살짝"
+                target.second - y > MOVEMENT_DEAD_ZONE -> "아래로 살짝"
+                target.second - y < -MOVEMENT_DEAD_ZONE -> "위로 살짝"
                 else -> null
             }
             val directions = listOfNotNull(horizontal, vertical)
