@@ -54,6 +54,50 @@ class AestheticCompositionAdvisorTest {
         assertTrue(advice.guidance.contains("하늘과 땅"))
     }
 
+    @Test fun singleFoodSubjectUsesThirdsTargetConsistentWithShootingDirector() {
+        val left = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.FOOD,
+            centerX = 0.20,
+            centerY = 0.54,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.10,
+            confidence = 0.95,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false
+        )
+        val right = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.FOOD,
+            centerX = 0.80,
+            centerY = 0.54,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.10,
+            confidence = 0.95,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false
+        )
+        assertEquals(0.38, left.targetX, 0.001)
+        assertEquals(0.62, right.targetX, 0.001)
+        assertEquals(0.54, left.targetY, 0.001)
+    }
+
+    @Test fun groupedFoodCompositionKeepsCenteredTarget() {
+        val advice = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.FOOD,
+            centerX = 0.80,
+            centerY = 0.54,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.10,
+            confidence = 0.95,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = true
+        )
+        assertEquals(0.50, advice.targetX, 0.001)
+        assertEquals(0.54, advice.targetY, 0.001)
+    }
+
     @Test fun lowConfidenceNeverReceivesOverconfidentStyleAdvice() {
         val advice = AestheticCompositionAdvisor.evaluate(
             intent = ShootingIntent.FOOD,
