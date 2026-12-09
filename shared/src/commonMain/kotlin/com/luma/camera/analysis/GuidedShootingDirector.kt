@@ -107,7 +107,7 @@ object GuidedShootingDirector {
             GuidedStage.ANGLE -> abs(safePitch - targetPitch) <= pitchTolerance &&
                 (!levelScene || (horizonAvailable && roll <= 2.0)) &&
                 (input.intent != ShootingIntent.FOOD && input.intent != ShootingIntent.PORTRAIT || reliableSubject)
-            GuidedStage.ZOOM -> targetZoomExisting == null || abs(safeZoom - targetZoomExisting) <= 0.10f
+            GuidedStage.ZOOM -> targetZoomExisting == null || (reliableSubject && abs(safeZoom - targetZoomExisting) <= 0.10f)
             GuidedStage.COMPOSITION -> reliableSubject &&
                 abs(centerX - previous.targetCenterX) <= 0.075 &&
                 abs(centerY - previous.targetCenterY) <= 0.11
