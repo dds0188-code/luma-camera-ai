@@ -402,4 +402,12 @@ class GuidedShootingDirectorTest {
         assertTrue(state.targetDerivedFromSubject)
     }
 
+
+    @Test fun twoFoodSubjectsUseCenteredGroupCompositionTarget() {
+        val food = input(x = 0.72, y = 0.30, pitch = 45.0, subjectCount = 2)
+        val state = GuidedShootingDirector.start(food)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertEquals(0.54, state.targetCenterY, 0.001)
+    }
+
 }
