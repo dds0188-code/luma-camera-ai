@@ -131,6 +131,18 @@ class GuidedShootingDirectorTest {
         assertEquals(GuidedStage.ANGLE, state.stage)
     }
 
+    @Test fun angleSubjectLockIsSeparateAndClearsWhenAngleStageEnds() {
+        val food = input(detected = true, pitch = 30.0, area = 0.08, aspect = 0.6).copy(
+            intent = ShootingIntent.FOOD
+        )
+        var state = GuidedShootingDirector.start(food)
+        assertTrue(!state.targetDerivedFromSubject)
+        assertTrue(state.angleTargetDerivedFromSubject)
+        repeat(3) { state = GuidedShootingDirector.advance(state, food) }
+        assertEquals(GuidedStage.ZOOM, state.stage)
+        assertTrue(!state.targetDerivedFromSubject)
+        assertTrue(!state.angleTargetDerivedFromSubject)
+    }
     @Test fun lowConfidenceFoodDetectionCannotLockAngleOrAdvanceStage() {
         var state = GuidedShootingDirector.start(
             input(detected = true, pitch = 45.0, area = 0.08, aspect = 0.6, confidence = 0.30)
@@ -182,6 +194,7 @@ class GuidedShootingDirectorTest {
         )
         assertEquals(30.0, state.targetPitchDegrees)
         assertTrue(!state.targetDerivedFromSubject)
+        assertTrue(state.angleTargetDerivedFromSubject)
         assertEquals(GuidedStage.ANGLE, state.stage)
     }
 
