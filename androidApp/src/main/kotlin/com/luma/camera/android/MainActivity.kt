@@ -577,8 +577,13 @@ private fun LumaCameraApplication() {
             aiGuideMissedFrames = 0
             aiGuideSubjectCount = 0
             aiGuideSubjectLabel = null
-            aiGuideTargetX = 0.66
-            aiGuideTargetY = if (intent == ShootingIntent.PORTRAIT) 0.42 else 0.54
+            // Use a neutral provisional marker; the staged director owns precise placement.
+            aiGuideTargetX = 0.50
+            aiGuideTargetY = when (intent) {
+                ShootingIntent.PORTRAIT -> 0.42
+                ShootingIntent.FOOD -> 0.54
+                ShootingIntent.LANDSCAPE, ShootingIntent.ARCHITECTURE -> 0.50
+            }
             aiGuideBoxLeft = 0.35
             aiGuideBoxTop = 0.35
             aiGuideBoxRight = 0.65
@@ -637,8 +642,13 @@ private fun LumaCameraApplication() {
             aiGuideMissedFrames = 0
             aiGuideSubjectCount = 0
             aiGuideSubjectLabel = null
-            aiGuideTargetX = 0.66
-            aiGuideTargetY = if (intent == ShootingIntent.PORTRAIT) 0.42 else 0.54
+            // Use a neutral provisional marker; the staged director owns precise placement.
+            aiGuideTargetX = 0.50
+            aiGuideTargetY = when (intent) {
+                ShootingIntent.PORTRAIT -> 0.42
+                ShootingIntent.FOOD -> 0.54
+                ShootingIntent.LANDSCAPE, ShootingIntent.ARCHITECTURE -> 0.50
+            }
             aiGuideBoxLeft = 0.35
             aiGuideBoxTop = 0.35
             aiGuideBoxRight = 0.65
@@ -856,10 +866,8 @@ private fun LumaCameraApplication() {
                             aiGuideAspectRatio = ((smoothedBox.right - smoothedBox.left) /
                                 (smoothedBox.bottom - smoothedBox.top).coerceAtLeast(0.005)).coerceIn(0.2, 5.0)
                             detectedSubjectAreaRatio = aiGuideAreaRatio
-                            if (!aiGuideTargetLocked) {
-                                aiGuideTargetX = if (aiGuideCenterX < 0.5) 0.66 else 0.34
-                                aiGuideTargetLocked = true
-                            }
+                            // Avoid deriving a left/right guide target from one detector frame.
+                            // GuidedShootingDirector owns precise staged composition placement.
                         } else {
                             // Keep the last overlay briefly to avoid visual flicker, but do not
                             // count a missed detector frame as a valid composition frame.
