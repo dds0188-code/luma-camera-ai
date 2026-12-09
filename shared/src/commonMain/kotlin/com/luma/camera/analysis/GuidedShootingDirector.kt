@@ -93,11 +93,6 @@ object GuidedShootingDirector {
             previous.stage == GuidedStage.COMPOSITION -> previous.targetCenterX
             else -> initialCompositionTarget.first
         }
-        val compositionTargetDerived = when {
-            previous.stage == GuidedStage.COMPOSITION -> previous.targetDerivedFromSubject || reliableSubject
-            resolvedStage == GuidedStage.COMPOSITION -> reliableSubject
-            else -> false
-        }
 
         if (previous.stage == GuidedStage.READY) {
             return previous.copy(instruction = "4단계 · 촬영 준비 완료 · 초점, 노출, 수평과 배경 가장자리를 확인하세요.")
@@ -135,6 +130,11 @@ object GuidedShootingDirector {
             GuidedStage.COMPOSITION
         } else nextStage
         val resolvedStable = if (resolvedStage != previous.stage) 0 else stable
+        val compositionTargetDerived = when {
+            previous.stage == GuidedStage.COMPOSITION -> previous.targetDerivedFromSubject || reliableSubject
+            resolvedStage == GuidedStage.COMPOSITION -> reliableSubject
+            else -> false
+        }
         val compositionX = if (resolvedStage == GuidedStage.COMPOSITION && previous.stage != GuidedStage.COMPOSITION) {
             compositionTarget(input, reliableSubject).first
         } else targetX
