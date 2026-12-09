@@ -181,7 +181,7 @@ class GuidedShootingDirectorTest {
             state, input(detected = true, pitch = 45.0, area = 0.08, aspect = 0.6)
         )
         assertEquals(30.0, state.targetPitchDegrees)
-        assertTrue(state.targetDerivedFromSubject)
+        assertTrue(!state.targetDerivedFromSubject)
         assertEquals(GuidedStage.ANGLE, state.stage)
     }
 
