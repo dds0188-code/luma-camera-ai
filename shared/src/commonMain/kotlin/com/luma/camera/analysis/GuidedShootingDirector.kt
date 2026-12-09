@@ -174,8 +174,9 @@ object GuidedShootingDirector {
             targetCenterY = compositionY,
             instruction = instruction,
             targetDerivedFromSubject = compositionTargetDerived,
-            angleTargetDerivedFromSubject = previous.angleTargetDerivedFromSubject ||
-                (previous.stage == GuidedStage.ANGLE && reliableSubject)
+            angleTargetDerivedFromSubject = if (resolvedStage == GuidedStage.ANGLE) {
+                previous.angleTargetDerivedFromSubject || reliableSubject
+            } else false
         )
     }
 
