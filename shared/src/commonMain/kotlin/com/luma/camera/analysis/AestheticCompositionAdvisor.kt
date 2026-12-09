@@ -64,7 +64,10 @@ object AestheticCompositionAdvisor {
         }
         val target = when (intent) {
             ShootingIntent.PORTRAIT -> if (x < 0.5) 0.38 to 0.42 else 0.62 to 0.42
-            ShootingIntent.FOOD -> 0.50 to 0.54
+            // A single hero dish benefits from a thirds placement; a coherent
+            // multi-item spread is intentionally centered as one visual group.
+            ShootingIntent.FOOD -> if (grouped) 0.50 to 0.54
+                else (if (x < 0.5) 0.38 else 0.62) to 0.54
             ShootingIntent.LANDSCAPE -> (if (x < 0.5) 0.38 else 0.62) to
                 (if (y < 0.5) 0.62 else 0.38)
             ShootingIntent.ARCHITECTURE -> 0.50 to 0.50
