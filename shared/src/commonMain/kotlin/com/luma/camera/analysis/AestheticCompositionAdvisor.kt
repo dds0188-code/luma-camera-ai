@@ -133,8 +133,8 @@ object AestheticCompositionAdvisor {
                 else -> null
             }
             val vertical = when {
-                target.second - y > MOVEMENT_DEAD_ZONE -> "아래로 살짝"
-                target.second - y < -MOVEMENT_DEAD_ZONE -> "위로 살짝"
+                target.second - y > MOVEMENT_DEAD_ZONE -> "위로 살짝"
+                target.second - y < -MOVEMENT_DEAD_ZONE -> "아래로 살짝"
                 else -> null
             }
             val directions = listOfNotNull(horizontal, vertical)
