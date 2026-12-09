@@ -816,7 +816,22 @@ private fun LumaCameraApplication() {
                         faceGuidance = "얼굴 피사체 감지 · ${portraitAdvice.grade} ${portraitAdvice.score}점 · " +
                             portraitAdvice.guidance + (stableFaceLighting?.guidance?.let { " 조명: $it" } ?: "")
                     },
-                    onFaceLost = { guidedAnalysisFrame += 1L; faceTrackStability = null; aiDetectionConfidence = 0.0; faceArea = 0.0; aiGuideAreaRatio = 0.0; subjectLightingCondition = null; exposureRecommendation = null; suggestedExposureIndex = null; previousSubjectMotionObservation = null; subjectMotionGuidance = ""; subjectMotionSpeedPerSecond = null; faceGuidance = "인물 모드에서 얼굴을 분석합니다." },
+                    onFaceLost = {
+                        guidedAnalysisFrame += 1L
+                        faceTrackStability = null
+                        aiDetectionConfidence = 0.0
+                        aiCompositionScore = 0
+                        aiEdgeClearance = 0.0
+                        faceArea = 0.0
+                        aiGuideAreaRatio = 0.0
+                        subjectLightingCondition = null
+                        exposureRecommendation = null
+                        suggestedExposureIndex = null
+                        previousSubjectMotionObservation = null
+                        subjectMotionGuidance = ""
+                        subjectMotionSpeedPerSecond = null
+                        faceGuidance = "인물 모드에서 얼굴을 분석합니다."
+                    },
                     onFocusPoint = { x, y -> focusPointX = x; focusPointY = y; focusPointVisible = true },
                     onDetectedSubjects = { subjects, sourceAspectRatio, lightingSamples, lightingWidth, lightingHeight, rotationDegrees, mirrorHorizontally ->
                         guidedAnalysisFrame += 1L
