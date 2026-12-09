@@ -146,6 +146,21 @@ class AestheticCompositionAdvisorTest {
         assertTrue(balanced.score > unbalanced.score)
     }
 
+    @Test fun tightDirectionalFrameMarginDrivesEdgeWarningEvenWhenScalarClearanceIsHigh() {
+        val advice = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.FOOD,
+            centerX = 0.50,
+            centerY = 0.54,
+            areaRatio = 0.20,
+            edgeClearanceRatio = 0.12,
+            confidence = 0.95,
+            backgroundDistractionCount = 0,
+            overlapWarning = false,
+            grouped = false,
+            frameMargins = CompositionFrameMargins(0.10, 0.01, 0.10, 0.10)
+        )
+        assertTrue(advice.guidance.contains("프레임 가장자리"))
+    }
     @Test fun invalidDirectionalMarginsFallBackToScalarEdgeClearance() {
         val withoutMargins = AestheticCompositionAdvisor.evaluate(
             intent = ShootingIntent.FOOD,
