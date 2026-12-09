@@ -365,4 +365,28 @@ class GuidedShootingDirectorTest {
         assertTrue(state.instruction.contains("주요 피사체"))
     }
 
+    @Test fun reacquiresSubjectTargetAfterDetectionIsLostBeforeComposition() {
+        val landscape = input(pitch = 0.0, area = 0.045, x = 0.20, y = 0.30).copy(
+            intent = ShootingIntent.LANDSCAPE,
+            horizonTiltDegrees = 0.0
+        )
+        var state = GuidedShootingDirector.start(landscape)
+        repeat(3) { state = GuidedShootingDirector.advance(state, landscape) }
+        assertEquals(GuidedStage.ZOOM, state.stage)
+        assertTrue(!state.targetDerivedFromSubject)
+
+        val zoom = assertNotNull(state.targetZoomRatio)
+        val lost = landscape.copy(subjectDetected = false, detectionConfidence = 0.0)
+        repeat(3) { state = GuidedShootingDirector.advance(state, lost.copy(currentZoomRatio = zoom)) }
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        assertTrue(!state.targetDerivedFromSubject)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+
+        val reacquired = landscape.copy(subjectDetected = true, detectionConfidence = 0.92)
+        state = GuidedShootingDirector.advance(state, reacquired)
+        assertEquals(0.38, state.targetCenterX, 0.001)
+        assertEquals(0.38, state.targetCenterY, 0.001)
+        assertTrue(state.targetDerivedFromSubject)
+    }
+
 }
