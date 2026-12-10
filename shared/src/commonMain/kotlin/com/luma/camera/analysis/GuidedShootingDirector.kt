@@ -57,6 +57,7 @@ object GuidedShootingDirector {
     }
 
     fun advance(previous: GuidedShootingState, input: GuidedShootingInput): GuidedShootingState {
+        val pitchSensorValid = input.cameraPitchDegrees.isFinite()
         val safePitch = input.cameraPitchDegrees.takeIf { it.isFinite() } ?: 0.0
         val safeZoom = input.currentZoomRatio.takeIf { it.isFinite() && it > 0f } ?: 1f
         val minZoom = input.minZoomRatio.takeIf { it.isFinite() && it > 0f } ?: 1f
@@ -104,13 +105,13 @@ object GuidedShootingDirector {
         val horizonAvailable = input.horizonTiltDegrees.isFinite()
         val roll = abs(input.horizonTiltDegrees.takeIf { it.isFinite() } ?: Double.POSITIVE_INFINITY)
         val satisfied = when (previous.stage) {
-            GuidedStage.ANGLE -> abs(safePitch - targetPitch) <= pitchTolerance &&
+            GuidedStage.ANGLE -> pitchSensorValid && abs(safePitch - targetPitch) <= pitchTolerance &&
                 (!levelScene || (horizonAvailable && roll <= 2.0)) &&
                 (input.intent != ShootingIntent.FOOD && input.intent != ShootingIntent.PORTRAIT || reliableSubject)
             GuidedStage.ZOOM -> targetZoomExisting == null || (reliableSubject && abs(safeZoom - targetZoomExisting) <= 0.10f)
             GuidedStage.COMPOSITION -> reliableSubject &&
-                abs(centerX - previous.targetCenterX) <= 0.075 &&
-                abs(centerY - previous.targetCenterY) <= 0.11
+                abs(centerX - targetX) <= 0.075 &&
+                abs(centerY - targetY) <= 0.11
             GuidedStage.READY -> true
         }
         val stable = if (satisfied) previous.stableFrames + 1 else 0
