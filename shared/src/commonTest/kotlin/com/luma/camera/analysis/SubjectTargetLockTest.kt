@@ -89,6 +89,21 @@ class SubjectTargetLockTest {
         assertEquals(incumbent, state.lockedSubject)
     }
 
+    @Test fun alternatingSemanticChallengersAtSamePositionDoNotAccumulateConfirmations() {
+        val incumbent = subject(0.18, "Coffee cup")
+        var state = SubjectTargetLock.State(lockedSubject = incumbent)
+        val labels = listOf("Spoon", "Lamp", "Spoon", "Lamp", "Spoon")
+        labels.forEach { label ->
+            val candidate = subject(0.72, label)
+            val decision = SubjectTargetLock.update(state, candidate)
+            assertEquals(incumbent, decision.subject)
+            assertTrue(decision.switchPending)
+            assertEquals(1, decision.state.challengerFrames)
+            state = decision.state
+        }
+        assertEquals(incumbent, state.lockedSubject)
+    }
+
     @Test fun weakDetectionCannotAcquireOrMoveTheLockedSubject() {
         val weak = subject(0.72, "Table", 0.12)
         val emptyDecision = SubjectTargetLock.update(SubjectTargetLock.State(), weak)
