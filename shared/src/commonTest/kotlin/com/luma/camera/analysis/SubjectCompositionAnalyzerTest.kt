@@ -595,4 +595,5 @@ class SubjectCompositionAnalyzerTest {
         )
         assertEquals("Sky", result?.label)
     }
-\n}\n
+\
+}
