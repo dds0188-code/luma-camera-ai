@@ -71,7 +71,7 @@ object AestheticCompositionAdvisor {
             ShootingIntent.LANDSCAPE -> (if (x < 0.5) 0.38 else 0.62) to
                 (if (y < 0.5) 0.62 else 0.38)
             ShootingIntent.ARCHITECTURE -> 0.50 to 0.50
-            null -> if (x < 0.5) 0.38 to 0.42 else 0.62 to 0.42
+            null -> 0.50 to 0.50
         }
         val placementError = hypot(x - target.first, y - target.second) / 0.707
         // Prefer directional frame margins when available so the warning matches the actual tight edge.
