@@ -94,8 +94,10 @@ object SubjectTargetLock {
         val oldChallenger = previous.challenger
         val oldX = oldChallenger?.let { (it.left + it.right) / 2.0 }
         val oldY = oldChallenger?.let { (it.top + it.bottom) / 2.0 }
+        val oldChallengerLabel = oldChallenger?.label
         val sameChallenger = oldX != null && oldY != null &&
-            hypot(centerX - oldX, centerY - oldY) <= challengerDistance
+            hypot(centerX - oldX, centerY - oldY) <= challengerDistance &&
+            areLabelsCompatible(oldChallengerLabel, cleanCandidate.label)
         val challengerFrames = if (sameChallenger) previous.challengerFrames + 1 else 1
 
         if (challengerFrames >= confirmations) {
