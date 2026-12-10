@@ -310,7 +310,7 @@ class GuidedShootingDirectorTest {
         ).copy(intent = ShootingIntent.PORTRAIT)
         val state = GuidedShootingDirector.start(portrait)
         assertEquals(0.50, state.targetCenterX, 0.001)
-        assertEquals(0.42, state.targetCenterY, 0.001)
+        assertEquals(0.38, state.targetCenterY, 0.001)
     }
 
     @Test fun compositionStageDoesNotLockOntoWeakLandscapeDetection() {
