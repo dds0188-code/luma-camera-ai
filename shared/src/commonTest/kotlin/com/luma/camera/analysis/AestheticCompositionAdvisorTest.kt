@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class AestheticCompositionAdvisorTest {
-    @Test fun portraitUsesUpperThirdTargetAndEyeRoomGuidanceWhenOffTarget() {
+    @Test fun portraitUsesStableCenteredUpperThirdTargetAndEyeRoomGuidanceWhenOffTarget() {
         val advice = AestheticCompositionAdvisor.evaluate(
             intent = ShootingIntent.PORTRAIT,
             centerX = 0.50,
@@ -17,7 +17,7 @@ class AestheticCompositionAdvisorTest {
             overlapWarning = false,
             grouped = false
         )
-        assertEquals(0.62, advice.targetX, 0.001)
+        assertEquals(0.50, advice.targetX, 0.001)
         assertEquals(0.42, advice.targetY, 0.001)
         assertTrue(advice.guidance.contains("시선 방향"))
     }
@@ -402,5 +402,22 @@ class AestheticCompositionAdvisorTest {
         )
         assertTrue(clean.score > cluttered.score)
         assertTrue(cluttered.guidance.contains("여백"))
+    }
+
+    @Test fun portraitTargetDoesNotFlipWhenSubjectCrossesFrameCenter() {
+        val left = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.PORTRAIT, centerX = 0.35, centerY = 0.55,
+            areaRatio = 0.22, edgeClearanceRatio = 0.10, confidence = 0.94,
+            backgroundDistractionCount = 0, overlapWarning = false, grouped = false
+        )
+        val right = AestheticCompositionAdvisor.evaluate(
+            intent = ShootingIntent.PORTRAIT, centerX = 0.65, centerY = 0.55,
+            areaRatio = 0.22, edgeClearanceRatio = 0.10, confidence = 0.94,
+            backgroundDistractionCount = 0, overlapWarning = false, grouped = false
+        )
+        assertEquals(0.50, left.targetX, 0.001)
+        assertEquals(left.targetX, right.targetX, 0.001)
+        assertEquals(0.38, left.targetY, 0.001)
+        assertEquals(left.targetY, right.targetY, 0.001)
     }
 }
