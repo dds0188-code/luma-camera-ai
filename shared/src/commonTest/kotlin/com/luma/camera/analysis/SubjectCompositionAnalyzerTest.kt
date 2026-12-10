@@ -646,4 +646,20 @@ class SubjectCompositionAnalyzerTest {
         assertEquals("Sky", result?.label)
     }
 
+
+    @Test fun architectureModeKeepsFacadeAsHeroInsteadOfExpandingToBroadWallAndPerson() {
+        val wall = DetectedSubjectInput(0.0, 0.0, 1.0, 1.0, "Wall", 0.99)
+        val person = DetectedSubjectInput(0.08, 0.18, 0.42, 0.92, "Person", 0.98)
+        val facade = DetectedSubjectInput(0.46, 0.10, 0.88, 0.90, "Facade", 0.87)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(wall, person, facade),
+            intent = ShootingIntent.ARCHITECTURE
+        )
+        assertEquals("Facade", result?.label)
+        assertEquals(0, result?.secondarySubjectCount)
+        assertEquals(0.46, result?.left ?: -1.0, 0.001)
+        assertEquals(0.88, result?.right ?: -1.0, 0.001)
+        assertTrue(result?.isGroupedComposition == false)
+    }
+
 }
