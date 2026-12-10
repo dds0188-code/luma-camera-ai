@@ -66,6 +66,24 @@ class SubjectTargetLockTest {
         assertEquals(incumbent, state.lockedSubject)
     }
 
+    @Test fun weakDetectionCannotAcquireOrMoveTheLockedSubject() {
+        val weak = subject(0.72, "Table", 0.12)
+        val emptyDecision = SubjectTargetLock.update(SubjectTargetLock.State(), weak)
+        assertNull(emptyDecision.subject)
+        val incumbent = subject(0.18)
+        val retained = SubjectTargetLock.update(SubjectTargetLock.State(lockedSubject = incumbent), weak)
+        assertEquals(incumbent, retained.subject)
+        assertEquals(1, retained.state.missedFrames)
+        assertNull(retained.state.challenger)
+    }
+
+    @Test fun malformedBoxIsTreatedAsMissRatherThanTarget() {
+        val malformed = DetectedSubjectInput(0.8, 0.7, 0.2, 0.1, "Cup", 0.99)
+        val decision = SubjectTargetLock.update(SubjectTargetLock.State(), malformed)
+        assertNull(decision.subject)
+        assertNull(decision.state.lockedSubject)
+    }
+
     @Test fun briefMissesRetainLockButSustainedMissesReleaseIt() {
         val incumbent = subject(0.18)
         val firstMiss = SubjectTargetLock.update(SubjectTargetLock.State(lockedSubject = incumbent), null)
