@@ -373,6 +373,20 @@ class SubjectCompositionAnalyzerTest {
         assertTrue(portrait?.guidance?.contains("가까이") == true)
     }
 
+
+    @Test fun foodHeroBoundsDoNotExpandToNearbyPlateOrTableware() {
+        val pizza = DetectedSubjectInput(0.30, 0.30, 0.62, 0.70, "Pizza", 0.94)
+        val plate = DetectedSubjectInput(0.28, 0.28, 0.66, 0.74, "Plate", 0.93)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(plate, pizza), intent = ShootingIntent.FOOD
+        )
+        assertEquals("Pizza", result?.label)
+        assertEquals(0, result?.secondarySubjectCount)
+        assertEquals(0.30, result?.left ?: -1.0, 0.001)
+        assertEquals(0.62, result?.right ?: -1.0, 0.001)
+        assertTrue(result?.isGroupedComposition == false)
+    }
+
     @Test fun foodCloseUpSuggestsSteppingBackWhenFrameIsTooTight() {
         val result = SubjectCompositionAnalyzer.analyze(listOf(
             DetectedSubjectInput(0.08, 0.08, 0.92, 0.92, "Coffee cup", 0.95)
