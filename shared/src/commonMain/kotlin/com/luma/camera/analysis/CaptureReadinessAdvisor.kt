@@ -25,12 +25,12 @@ object CaptureReadinessAdvisor {
         if (!input.subjectDetected) {
             issues += "주 피사체를 화면에 담아주세요."
         } else {
-            if (!input.detectionConfidence.isFinite() || input.detectionConfidence < 0.45) {
+            if (!input.detectionConfidence.isFinite() || input.detectionConfidence !in 0.0..1.0 || input.detectionConfidence < 0.45) {
                 issues += "피사체 인식이 불안정해요 · 카메라를 고정하고 대상을 다시 잡아주세요."
             }
-            if (input.stableFrames < 2) issues += "피사체 위치가 아직 안정되지 않았어요."
-            if (input.compositionScore < 55) issues += "구도를 조금 더 다듬어 보세요."
-            if (!input.edgeClearanceRatio.isFinite() || input.edgeClearanceRatio < 0.035) {
+            if (input.stableFrames < 2 || input.stableFrames > 120) issues += "피사체 위치가 아직 안정되지 않았어요."
+            if (input.compositionScore !in 0..100 || input.compositionScore < 55) issues += "구도를 조금 더 다듬어 보세요."
+            if (!input.edgeClearanceRatio.isFinite() || input.edgeClearanceRatio !in 0.0..1.0 || input.edgeClearanceRatio < 0.035) {
                 issues += "피사체 가장자리 여백을 확보하세요."
             }
         }
