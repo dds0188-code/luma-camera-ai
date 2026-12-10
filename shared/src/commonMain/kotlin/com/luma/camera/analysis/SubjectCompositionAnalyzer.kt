@@ -399,7 +399,10 @@ object SubjectCompositionAnalyzer {
         val landscape = matches(
             "mountain", "tree", "plant", "forest", "lake", "water", "river",
             "sea", "ocean", "flower", "field", "sunset", "sunrise", "sky",
-            "waterfall", "coast", "beach", "horizon", "terrain"
+            "waterfall", "coast", "coastline", "beach", "horizon", "terrain",
+            "rock", "rock formation", "cliff", "island", "desert", "valley", "hill",
+            "meadow", "snow", "volcano", "glacier", "canyon", "bay", "pond",
+            "stream", "grassland", "wetland", "reef", "dune", "cave"
         )
         val architecture = matches(
             "building", "house", "bridge", "tower", "church", "architecture",
