@@ -239,6 +239,7 @@ private fun LumaCameraApplication() {
     var cameraCapabilitySummary by remember { mutableStateOf("카메라 지원 기능 확인 중…") }
     var sceneRecognitionSummary by remember { mutableStateOf("온디바이스 장면 분석 준비 중…") }
     var recognizedShootingIntent by remember { mutableStateOf<ShootingIntent?>(null) }
+    var sceneRecognitionState by remember { mutableStateOf(SceneRecognitionStabilizer.State()) }
     var torchEnabled by remember { mutableStateOf(false) }
     var captureTimerSeconds by remember { mutableStateOf(0) }
     var captureBurstCount by remember { mutableStateOf(1) }
@@ -733,14 +734,25 @@ private fun LumaCameraApplication() {
                     onCameraCapabilitySummary = { cameraCapabilitySummary = it },
                     onSceneLabels = { labels ->
                         val classification = SceneClassifier.classify(labels)
+                        sceneRecognitionState = SceneRecognitionStabilizer.update(sceneRecognitionState, classification)
+                        val stableIntent = sceneRecognitionState.stableIntent
+                        recognizedShootingIntent = stableIntent
                         if (classification == null) {
-                            sceneRecognitionSummary = if (labels.isEmpty()) "장면을 분석하고 있습니다." else "장면을 확신 있게 분류하지 못했어요. 피사체를 더 크게 비춰보세요."
-                            recognizedShootingIntent = null
+                            sceneRecognitionSummary = if (stableIntent != null) {
+                                "${stableIntent.label} 장면 유지 중 · 주변 장면을 다시 확인하고 있어요."
+                            } else if (labels.isEmpty()) {
+                                "장면을 분석하고 있습니다."
+                            } else {
+                                "장면을 확신 있게 분류하지 못했어요. 피사체를 더 크게 비춰보세요."
+                            }
                         } else {
                             val percent = (classification.confidence * 100).toInt()
                             val matched = classification.matchedLabels.take(2).joinToString(" · ")
-                            sceneRecognitionSummary = "${classification.intent.label} 장면 후보 · 신뢰도 ${percent}% · $matched"
-                            recognizedShootingIntent = classification.intent
+                            sceneRecognitionSummary = if (stableIntent == classification.intent) {
+                                "${stableIntent.label} 장면 확인됨 · 신뢰도 ${percent}% · $matched"
+                            } else {
+                                "${classification.intent.label} 장면 후보 확인 중 · 한 번 더 일치하면 자동 제안합니다."
+                            }
                         }
                     },
                     onFaceDetected = { _, _, _, left, top, right, bottom, sourceAspectRatio, lightingSamples, lightingWidth, lightingHeight, rotationDegrees, mirrorHorizontally ->
