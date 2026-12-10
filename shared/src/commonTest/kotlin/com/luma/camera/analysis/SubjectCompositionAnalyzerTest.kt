@@ -620,6 +620,24 @@ class SubjectCompositionAnalyzerTest {
         assertEquals(0.56, result?.right ?: -1.0, 0.001)
     }
 
+    @Test fun landscapeAtmosphereLabelsNeverExpandNaturalHeroBounds() {
+        val mountain = DetectedSubjectInput(0.30, 0.30, 0.56, 0.72, "Mountain", 0.92)
+        val cloud = DetectedSubjectInput(0.57, 0.18, 0.94, 0.70, "Clouds", 0.96)
+        val horizon = DetectedSubjectInput(0.08, 0.68, 0.92, 0.78, "Horizon", 0.91)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(cloud, horizon, mountain),
+            previousCenterX = 0.43,
+            previousCenterY = 0.51,
+            previousLabel = "Mountain",
+            intent = ShootingIntent.LANDSCAPE
+        )
+        assertEquals("Mountain", result?.label)
+        assertEquals(0, result?.secondarySubjectCount)
+        assertEquals(0.30, result?.left ?: -1.0, 0.001)
+        assertEquals(0.56, result?.right ?: -1.0, 0.001)
+        assertTrue(result?.isGroupedComposition == false)
+    }
+
     @Test fun skyCanRemainAContextFallbackWhenNoLandscapeHeroIsDetected() {
         val sky = DetectedSubjectInput(0.08, 0.08, 0.92, 0.62, "Sky", 0.91)
         val result = SubjectCompositionAnalyzer.analyze(
