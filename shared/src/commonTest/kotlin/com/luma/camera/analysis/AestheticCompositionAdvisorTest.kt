@@ -420,4 +420,21 @@ class AestheticCompositionAdvisorTest {
         assertEquals(0.38, left.targetY, 0.001)
         assertEquals(left.targetY, right.targetY, 0.001)
     }
+    @Test fun unknownSceneUsesNeutralTargetRegardlessOfSubjectSide() {
+        val left = AestheticCompositionAdvisor.evaluate(
+            intent = null, centerX = 0.20, centerY = 0.60, areaRatio = 0.18,
+            edgeClearanceRatio = 0.10, confidence = 0.90,
+            backgroundDistractionCount = 0, overlapWarning = false, grouped = false
+        )
+        val right = AestheticCompositionAdvisor.evaluate(
+            intent = null, centerX = 0.80, centerY = 0.60, areaRatio = 0.18,
+            edgeClearanceRatio = 0.10, confidence = 0.90,
+            backgroundDistractionCount = 0, overlapWarning = false, grouped = false
+        )
+        assertEquals(0.50, left.targetX, 0.001)
+        assertEquals(0.50, right.targetX, 0.001)
+        assertEquals(0.50, left.targetY, 0.001)
+        assertEquals(0.50, right.targetY, 0.001)
+    }
+
 }
