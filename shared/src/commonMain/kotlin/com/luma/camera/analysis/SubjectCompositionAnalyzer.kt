@@ -168,7 +168,8 @@ object SubjectCompositionAnalyzer {
                 else -> 0.58
             }
             return sizeScore * confidenceScore * centrality * areaPenalty *
-                continuity * labelAffinity * semanticRelevance(candidate.subject.label, intent)
+                continuity * labelAffinity * semanticRelevance(candidate.subject.label, intent) *
+                framingShapePrior(candidate, intent)
         }
 
         val ranked = valid.map { it to candidateScore(it) }
@@ -343,6 +344,37 @@ object SubjectCompositionAnalyzer {
             aestheticGuidance = aesthetic.guidance,
             selectedSubject = chosen.subject
         )
+    }
+
+    /**
+     * A light scene-specific shape prior helps rank equally plausible detections.
+     * It never overrides semantic relevance, confidence or temporal continuity.
+     */
+    private fun framingShapePrior(candidate: Candidate, intent: ShootingIntent?): Double {
+        val aspect = candidate.width / candidate.height.coerceAtLeast(0.005)
+        return when (intent) {
+            ShootingIntent.PORTRAIT -> when {
+                aspect in 0.28..1.25 -> 1.08
+                aspect in 0.20..1.70 -> 0.96
+                aspect > 2.40 -> 0.78
+                else -> 0.88
+            }
+            ShootingIntent.FOOD -> when {
+                aspect in 0.55..1.85 -> 1.06
+                aspect > 3.0 || aspect < 0.22 -> 0.84
+                else -> 0.96
+            }
+            ShootingIntent.LANDSCAPE -> when {
+                aspect in 0.70..3.80 -> 1.07
+                aspect < 0.30 -> 0.82
+                else -> 0.94
+            }
+            ShootingIntent.ARCHITECTURE -> when {
+                aspect in 0.35..2.40 -> 1.05
+                else -> 0.94
+            }
+            null -> 1.0
+        }
     }
 
     /**
