@@ -257,9 +257,26 @@ class GuidedShootingDirectorTest {
         var state = GuidedShootingDirector.start(portraitInput)
         repeat(3) { state = GuidedShootingDirector.advance(state, portraitInput) }
         assertEquals(GuidedStage.COMPOSITION, state.stage)
-        assertEquals(0.62, state.targetCenterX, 0.001)
-        assertEquals(0.42, state.targetCenterY, 0.001)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertEquals(0.38, state.targetCenterY, 0.001)
     }
+
+    @Test fun portraitTargetStaysCenteredWhenSubjectCrossesFrameCenter() {
+        val portrait = input(x = 0.28, y = 0.60, pitch = 0.0).copy(
+            intent = ShootingIntent.PORTRAIT
+        )
+        var state = GuidedShootingDirector.start(portrait)
+        repeat(3) { state = GuidedShootingDirector.advance(state, portrait) }
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertEquals(0.38, state.targetCenterY, 0.001)
+
+        val crossed = portrait.copy(subjectCenterX = 0.82, subjectCenterY = 0.72)
+        state = GuidedShootingDirector.advance(state, crossed)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertEquals(0.38, state.targetCenterY, 0.001)
+    }
+
     @Test fun architectureUsesCenteredSymmetryTarget() {
         val architecture = input(x = 0.76, y = 0.28, pitch = 0.0).copy(
             intent = ShootingIntent.ARCHITECTURE
