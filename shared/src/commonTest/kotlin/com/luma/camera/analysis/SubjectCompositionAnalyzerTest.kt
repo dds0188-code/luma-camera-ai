@@ -547,4 +547,22 @@ class SubjectCompositionAnalyzerTest {
         assertEquals("Coffee cup", result?.label)
     }
 
-}
+
+    @Test fun landscapeModeRecognizesNaturalLandformsOverUrbanBackground() {
+        val building = DetectedSubjectInput(0.04, 0.08, 0.96, 0.92, "Building", 0.99)
+        val cliff = DetectedSubjectInput(0.28, 0.20, 0.82, 0.78, "Cliff", 0.86)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(building, cliff), intent = ShootingIntent.LANDSCAPE
+        )
+        assertEquals("Cliff", result?.label)
+    }
+
+    @Test fun landscapeModeRecognizesMultiWordNaturalLandforms() {
+        val table = DetectedSubjectInput(0.02, 0.08, 0.98, 0.94, "Table", 0.99)
+        val canyon = DetectedSubjectInput(0.28, 0.20, 0.82, 0.78, "Rock formation", 0.86)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(table, canyon), intent = ShootingIntent.LANDSCAPE
+        )
+        assertEquals("Rock formation", result?.label)
+    }
+\n}\n
