@@ -115,7 +115,7 @@ object SubjectTargetLock {
     /** A geometrically overlapping box can still belong to a different nearby object. */
     private fun areLabelsCompatible(first: String?, second: String?): Boolean {
         if (first.isNullOrBlank() || second.isNullOrBlank()) return true
-        val a = first.lowercase().trim().split(Regex("\\\\s+")).filter { it.length > 2 }.toSet()
+        val a = first.lowercase().trim().split(" ").filter { it.length > 2 }.toSet()
         val b = second.lowercase().trim().split(Regex("\\\\s+")).filter { it.length > 2 }.toSet()
         return first.equals(second, ignoreCase = true) || a.intersect(b).isNotEmpty()
     }
