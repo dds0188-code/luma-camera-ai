@@ -480,4 +480,38 @@ class GuidedShootingDirectorTest {
         assertEquals(0.54, state.targetCenterY, 0.001)
     }
 
+
+    @Test fun zoomStageCannotAdvanceWhenSubjectIsLostEvenWithoutZoomAdjustment() {
+        var state = GuidedShootingDirector.start(input(area = 0.18))
+        repeat(3) { state = GuidedShootingDirector.advance(state, input(area = 0.18)) }
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+
+        // Force a zoom stage with a valid target, then simulate a no-change target.
+        val zoomStage = state.copy(stage = GuidedStage.ZOOM, targetZoomRatio = null, stableFrames = 0)
+        repeat(5) {
+            state = GuidedShootingDirector.advance(
+                zoomStage.copy(stableFrames = state.stableFrames),
+                input(area = 0.18, detected = false, confidence = 0.0)
+            )
+        }
+        assertEquals(GuidedStage.ZOOM, state.stage)
+        assertEquals(0, state.stableFrames)
+    }
+
+    @Test fun zoomStageWaitsForSubjectReacquisitionWhenZoomChangeIsUnnecessary() {
+        val base = input(area = 0.18)
+        var state = GuidedShootingDirector.start(base)
+        repeat(3) { state = GuidedShootingDirector.advance(state, base) }
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+
+        val noChangeZoom = state.copy(stage = GuidedStage.ZOOM, targetZoomRatio = null)
+        val lost = base.copy(subjectDetected = false, detectionConfidence = 0.0)
+        var waiting = noChangeZoom
+        repeat(4) { waiting = GuidedShootingDirector.advance(waiting, lost) }
+        assertEquals(GuidedStage.ZOOM, waiting.stage)
+
+        repeat(3) { waiting = GuidedShootingDirector.advance(waiting, base) }
+        assertEquals(GuidedStage.COMPOSITION, waiting.stage)
+    }
+
 }
