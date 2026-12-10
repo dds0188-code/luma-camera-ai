@@ -242,12 +242,6 @@ object GuidedShootingDirector {
 
     private fun preferredThird(centerX: Double): Double = if (centerX < 0.5) 0.38 else 0.62
 
-    private fun preferredVertical(intent: ShootingIntent): Double = when (intent) {
-        ShootingIntent.PORTRAIT -> 0.42
-        ShootingIntent.FOOD -> 0.54
-        ShootingIntent.LANDSCAPE, ShootingIntent.ARCHITECTURE -> 0.50
-    }
-
     private fun safeUnit(value: Double, fallback: Double): Double =
         value.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: fallback
 
