@@ -565,4 +565,34 @@ class SubjectCompositionAnalyzerTest {
         )
         assertEquals("Rock formation", result?.label)
     }
+
+    @Test fun landscapeHeroOutranksBroadSkyDetection() {
+        val sky = DetectedSubjectInput(0.02, 0.02, 0.98, 0.50, "Sky", 0.99)
+        val mountain = DetectedSubjectInput(0.28, 0.24, 0.82, 0.82, "Mountain", 0.88)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(sky, mountain), intent = ShootingIntent.LANDSCAPE
+        )
+        assertEquals("Mountain", result?.label)
+    }
+
+    @Test fun landscapeSkyContextDoesNotExpandTheHeroSubjectBounds() {
+        val mountain = DetectedSubjectInput(0.30, 0.30, 0.56, 0.72, "Mountain", 0.92)
+        val sky = DetectedSubjectInput(0.57, 0.18, 0.94, 0.70, "Sky", 0.96)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(mountain, sky), previousCenterX = 0.43, previousCenterY = 0.51,
+            previousLabel = "Mountain", intent = ShootingIntent.LANDSCAPE
+        )
+        assertEquals("Mountain", result?.label)
+        assertEquals(0, result?.secondarySubjectCount)
+        assertEquals(0.30, result?.left ?: -1.0, 0.001)
+        assertEquals(0.56, result?.right ?: -1.0, 0.001)
+    }
+
+    @Test fun skyCanRemainAContextFallbackWhenNoLandscapeHeroIsDetected() {
+        val sky = DetectedSubjectInput(0.08, 0.08, 0.92, 0.62, "Sky", 0.91)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(sky), intent = ShootingIntent.LANDSCAPE
+        )
+        assertEquals("Sky", result?.label)
+    }
 \n}\n
