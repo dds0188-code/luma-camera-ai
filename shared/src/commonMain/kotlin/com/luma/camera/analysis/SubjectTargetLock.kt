@@ -79,7 +79,13 @@ object SubjectTargetLock {
         val currentY = (current.top + current.bottom) / 2.0
         val distance = hypot(centerX - currentX, centerY - currentY)
 
-        if (distance <= incumbentDistance) {
+        // Center proximity alone is not enough: two different objects can be close
+        // together (for example, a cup beside a spoon). Keep updating the incumbent
+        // immediately only when the boxes still overlap, or movement is very small.
+        // A nearby but non-overlapping object must pass the challenger confirmation
+        // window instead of pulling the guide away in a single frame.
+        val overlap = intersectionOverUnion(current, cleanCandidate)
+        if (distance <= incumbentDistance && (overlap >= 0.06 || distance <= 0.08)) {
             val next = State(lockedSubject = cleanCandidate)
             return Decision(next, cleanCandidate, false)
         }
