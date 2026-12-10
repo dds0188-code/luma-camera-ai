@@ -106,6 +106,7 @@ import com.luma.camera.analysis.SceneRecognitionStabilizer
 import com.luma.camera.analysis.SceneLabelInput
 import com.luma.camera.analysis.DetectedSubjectInput
 import com.luma.camera.analysis.SubjectCompositionAnalyzer
+import com.luma.camera.analysis.SubjectTargetLock
 import com.luma.camera.analysis.SubjectLightingStabilizer
 import com.luma.camera.analysis.ExposureCompensationAdvisor
 import com.luma.camera.analysis.CaptureReadinessAdvisor
@@ -208,6 +209,7 @@ private fun LumaCameraApplication() {
     var aiGuideCenterY by remember { mutableStateOf(0.5) }
     var aiGuideAreaRatio by remember { mutableStateOf(0.0) }
     var aiGuideSubjectLabel by remember { mutableStateOf<String?>(null) }
+    var subjectTargetLock by remember { mutableStateOf(SubjectTargetLock.State()) }
     var aiGuideMissedFrames by remember { mutableStateOf(0) }
     var aiGuideSubjectCount by remember { mutableStateOf(0) }
     var aiGuideTargetX by remember { mutableStateOf(0.66) }
@@ -273,6 +275,7 @@ private fun LumaCameraApplication() {
         aiGuideMissedFrames = 0
         aiGuideSubjectCount = 0
         aiGuideSubjectLabel = null
+        subjectTargetLock = SubjectTargetLock.State()
         aiGuideTargetLocked = false
         guidedShootingState = null
         lastProcessedGuidanceFrame = guidedAnalysisFrame
@@ -851,7 +854,38 @@ private fun LumaCameraApplication() {
                         val croppedSubjects = subjects.map {
                             SubjectCompositionAnalyzer.mapToAspectCrop(it, sourceAspectRatio, captureAspectRatioValue(captureAspectRatio))
                         }
-                        val result = SubjectCompositionAnalyzer.analyze(croppedSubjects, aiGuideCenterX, aiGuideCenterY, aiGuideSubjectLabel, shootingIntent)
+                        val rawResult = SubjectCompositionAnalyzer.analyze(croppedSubjects, aiGuideCenterX, aiGuideCenterY, aiGuideSubjectLabel, shootingIntent)
+                        val targetDecision = SubjectTargetLock.update(subjectTargetLock, rawResult?.selectedSubject)
+                        subjectTargetLock = targetDecision.state
+                        val result = rawResult?.let { analyzed ->
+                            val locked = targetDecision.subject ?: analyzed.selectedSubject
+                            if (locked == null) analyzed else {
+                                val width = (locked.right - locked.left).coerceAtLeast(0.005)
+                                val height = (locked.bottom - locked.top).coerceAtLeast(0.005)
+                                val pending = targetDecision.switchPending
+                                analyzed.copy(
+                                    centerX = (locked.left + locked.right) / 2.0,
+                                    centerY = (locked.top + locked.bottom) / 2.0,
+                                    areaRatio = (width * height).coerceIn(0.0, 1.0),
+                                    aspectRatio = (width / height).coerceIn(0.2, 5.0),
+                                    label = locked.label,
+                                    guidance = if (pending) {
+                                        "기존 피사체 추적 유지 중 · 새 대상이 연속으로 확인되면 전환합니다."
+                                    } else analyzed.guidance,
+                                    left = locked.left,
+                                    top = locked.top,
+                                    right = locked.right,
+                                    bottom = locked.bottom,
+                                    detectionConfidence = locked.confidence,
+                                    secondarySubjectCount = if (pending) 0 else analyzed.secondarySubjectCount,
+                                    isGroupedComposition = if (pending) false else analyzed.isGroupedComposition,
+                                    compositionScore = if (pending) 0 else analyzed.compositionScore,
+                                    compositionGrade = if (pending) "대상 전환 확인 중" else analyzed.compositionGrade,
+                                    aestheticGuidance = if (pending) "" else analyzed.aestheticGuidance,
+                                    selectedSubject = locked
+                                )
+                            }
+                        }
                         val subjectLighting = if (result != null && lightingSamples.size == lightingWidth * lightingHeight) {
                             result.selectedSubject?.let { croppedSelected ->
                                 val sourceSelected = SubjectCompositionAnalyzer.unmapFromAspectCrop(
