@@ -175,7 +175,7 @@ object AestheticCompositionAdvisor {
             area < idealMin -> "피사체 존재감이 약해요 · 한 단계 가까이 가되 주변 여백은 남겨보세요."
             area > idealMax -> "화면이 조금 빽빽해요 · 살짝 뒤로 이동해 숨 쉴 공간을 만들어 보세요."
             placementError > 0.28 && intent == ShootingIntent.PORTRAIT ->
-                "인물의 시선 방향에 여백을 남기고 얼굴을 상단 삼분할선 근처에 배치해 보세요."
+                "눈 위치를 상단 삼분할선 근처에 두고 머리 위 여백을 확보해 보세요."
             placementError > 0.28 && intent == ShootingIntent.LANDSCAPE ->
                 "하늘과 땅의 비중을 의도적으로 나누고 주제가 삼분할 지점에 오도록 이동해 보세요."
             placementError > 0.28 && intent == ShootingIntent.ARCHITECTURE ->
