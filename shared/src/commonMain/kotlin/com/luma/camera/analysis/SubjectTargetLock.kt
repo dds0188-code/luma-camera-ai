@@ -85,7 +85,8 @@ object SubjectTargetLock {
         // A nearby but non-overlapping object must pass the challenger confirmation
         // window instead of pulling the guide away in a single frame.
         val overlap = intersectionOverUnion(current, cleanCandidate)
-        if (distance <= incumbentDistance && (overlap >= 0.06 || distance <= 0.08)) {
+        val labelsCompatible = areLabelsCompatible(current.label, cleanCandidate.label)
+        if (distance <= incumbentDistance && labelsCompatible && (overlap >= 0.06 || distance <= 0.08)) {
             val next = State(lockedSubject = cleanCandidate)
             return Decision(next, cleanCandidate, false)
         }
@@ -109,6 +110,14 @@ object SubjectTargetLock {
             missedFrames = 0
         )
         return Decision(next, current, true)
+    }
+
+    /** A geometrically overlapping box can still belong to a different nearby object. */
+    private fun areLabelsCompatible(first: String?, second: String?): Boolean {
+        if (first.isNullOrBlank() || second.isNullOrBlank()) return true
+        val a = first.lowercase().trim().split(Regex("\\\\s+")).filter { it.length > 2 }.toSet()
+        val b = second.lowercase().trim().split(Regex("\\\\s+")).filter { it.length > 2 }.toSet()
+        return first.equals(second, ignoreCase = true) || a.intersect(b).isNotEmpty()
     }
 
     private fun intersectionOverUnion(
