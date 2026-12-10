@@ -58,7 +58,7 @@ class SubjectTargetLockTest {
         val incumbent = subject(0.18)
         var state = SubjectTargetLock.State(lockedSubject = incumbent)
         repeat(6) { index ->
-            val candidate = if (index % 2 == 0) subject(0.70, "Table") else subject(0.34, "Lamp")
+            val candidate = if (index % 2 == 0) subject(0.70, "Table") else subject(0.50, "Lamp")
             val decision = SubjectTargetLock.update(state, candidate)
             assertEquals(incumbent, decision.subject)
             state = decision.state
