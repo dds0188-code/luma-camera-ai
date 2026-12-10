@@ -762,7 +762,7 @@ private fun LumaCameraApplication() {
                     onFaceDetected = { _, _, _, left, top, right, bottom, sourceAspectRatio, lightingSamples, lightingWidth, lightingHeight, rotationDegrees, mirrorHorizontally ->
                         guidedAnalysisFrame += 1L
                         val mapped = SubjectCompositionAnalyzer.mapToAspectCrop(
-                            DetectedSubjectInput(left, top, right, bottom, "Face", 0.99),
+                            DetectedSubjectInput(smoothedFaceBox.left, smoothedFaceBox.top, smoothedFaceBox.right, smoothedFaceBox.bottom, "Face", faceTrack.confidence),
                             sourceAspectRatio, captureAspectRatioValue(captureAspectRatio)
                         )
                         val faceTrack = SubjectTrackStabilityEstimator.update(
