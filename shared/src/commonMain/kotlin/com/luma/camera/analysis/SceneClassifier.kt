@@ -30,14 +30,23 @@ object SceneClassifier {
         ShootingIntent.ARCHITECTURE to setOf(
             "building", "architecture", "house", "skyscraper", "bridge",
             "tower", "structure", "church", "cityscape", "urban", "facade",
-            "monument", "temple", "castle", "interior", "room"
+            "monument", "temple", "castle", "interior", "interior design", "balcony",
+            "stair", "staircase", "railing", "pillar", "beam", "archway",
+            "corridor", "hallway", "ceiling", "roof", "brick", "masonry",
+            "statue", "fountain", "column", "facade", "room"
         ),
         ShootingIntent.FOOD to setOf(
             "food", "dish", "meal", "cuisine", "fruit", "vegetable", "dessert",
             "pizza", "bread", "drink", "beverage", "plate", "restaurant",
             "cooking", "baking", "sushi", "coffee", "cake", "pastry", "cafe", "café",
             "espresso", "latte", "cup", "mug", "tea", "tableware", "dining table",
-            "food photography", "menu", "soup", "noodle", "ramen", "sandwich"
+            "food photography", "menu", "soup", "noodle", "ramen", "sandwich",
+            "pasta", "rice", "steak", "hamburger", "hotdog", "taco", "burrito",
+            "french fries", "potato", "cheese", "egg", "seafood", "shrimp",
+            "lobster", "crab", "fish", "chicken", "pork", "beef", "sausage",
+            "dumpling", "kebab", "curry", "toast", "chocolate", "candy",
+            "juice", "smoothie", "milk", "ice cream", "waffle", "pancake",
+            "croissant", "donut", "cookie", "salad", "fruit", "vegetable"
         )
     )
 
