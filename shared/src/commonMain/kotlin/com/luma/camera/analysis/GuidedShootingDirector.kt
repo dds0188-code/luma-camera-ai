@@ -39,10 +39,12 @@ data class GuidedShootingState(
  */
 object GuidedShootingDirector {
     private const val REQUIRED_STABLE_FRAMES = 3
+    private const val MIN_TRACK_CONFIDENCE = 0.45
+    private const val MIN_ZOOM_DELTA = 0.12f
 
     fun start(input: GuidedShootingInput): GuidedShootingState {
         val reliableSubject = input.subjectDetected &&
-            input.detectionConfidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)?.let { it >= 0.45 } == true
+            input.detectionConfidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)?.let { it >= MIN_TRACK_CONFIDENCE } == true
         val pitch = if (input.intent == ShootingIntent.FOOD && !reliableSubject) 45.0 else recommendedPitch(input)
         val subjectBased = reliableSubject
         return GuidedShootingState(
@@ -64,7 +66,7 @@ object GuidedShootingDirector {
         val maxZoom = input.maxZoomRatio.takeIf { it.isFinite() && it >= minZoom } ?: minZoom
         val area = input.detectedObjectAreaRatio.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
         val confidence = input.detectionConfidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
-        val reliableSubject = input.subjectDetected && confidence >= 0.45
+        val reliableSubject = input.subjectDetected && confidence >= MIN_TRACK_CONFIDENCE
         val centerX = safeUnit(input.subjectCenterX, 0.5)
         val centerY = safeUnit(input.subjectCenterY, 0.5)
         val targetPitch = if (
@@ -108,7 +110,7 @@ object GuidedShootingDirector {
             GuidedStage.ANGLE -> pitchSensorValid && abs(safePitch - targetPitch) <= pitchTolerance &&
                 (!levelScene || (horizonAvailable && roll <= 2.0)) &&
                 (input.intent != ShootingIntent.FOOD && input.intent != ShootingIntent.PORTRAIT || reliableSubject)
-            GuidedStage.ZOOM -> targetZoomExisting == null || (reliableSubject && abs(safeZoom - targetZoomExisting) <= 0.10f)
+            GuidedStage.ZOOM -> reliableSubject && (targetZoomExisting == null || abs(safeZoom - targetZoomExisting) <= 0.10f)
             GuidedStage.COMPOSITION -> reliableSubject &&
                 abs(centerX - targetX) <= 0.075 &&
                 abs(centerY - targetY) <= 0.11
@@ -210,7 +212,8 @@ object GuidedShootingDirector {
         // Limit one recommendation to a manageable step instead of jumping to a hardware extreme.
         val steppedTarget = rawTarget.coerceIn(current * 0.5f, current * 2.0f)
         val target = steppedTarget.coerceIn(min, max)
-        return target.takeIf { abs(it - current) >= 0.12f }
+        if (current !in min..max) return target.takeIf { abs(it - current.coerceIn(min, max)) >= MIN_ZOOM_DELTA }
+        return target.takeIf { abs(it - current) >= MIN_ZOOM_DELTA }
     }
 
     private fun compositionTarget(
