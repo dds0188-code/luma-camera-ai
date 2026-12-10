@@ -425,6 +425,34 @@ class GuidedShootingDirectorTest {
     }
 
 
+    @Test fun invalidPitchSensorCannotAdvanceAngleStage() {
+        val valid = input(pitch = 45.0)
+        var state = GuidedShootingDirector.start(valid)
+        val invalid = valid.copy(cameraPitchDegrees = Double.NaN)
+        repeat(5) { state = GuidedShootingDirector.advance(state, invalid) }
+        assertEquals(GuidedStage.ANGLE, state.stage)
+        assertEquals(0, state.stableFrames)
+    }
+
+    @Test fun acquiredTargetIsUsedImmediatelyForCompositionStability() {
+        val scene = input(x = 0.50, y = 0.50, pitch = 0.0, detected = false).copy(
+            intent = ShootingIntent.LANDSCAPE
+        )
+        var state = GuidedShootingDirector.start(scene)
+        repeat(3) { state = GuidedShootingDirector.advance(state, scene) }
+        val acquired = scene.copy(
+            subjectDetected = true,
+            detectionConfidence = 0.92,
+            subjectCenterX = 0.38,
+            subjectCenterY = 0.62
+        )
+        state = GuidedShootingDirector.advance(state, acquired)
+        assertEquals(GuidedStage.COMPOSITION, state.stage)
+        assertEquals(1, state.stableFrames)
+        assertEquals(0.38, state.targetCenterX, 0.001)
+        assertEquals(0.62, state.targetCenterY, 0.001)
+    }
+
     @Test fun twoFoodSubjectsUseCenteredGroupCompositionTarget() {
         val food = input(x = 0.72, y = 0.30, pitch = 45.0, subjectCount = 2)
         val state = GuidedShootingDirector.start(food)
