@@ -455,7 +455,7 @@ object SubjectCompositionAnalyzer {
         // Sky, clouds and horizon are useful environmental context, but broad
         // detections should not displace the actual landscape feature or join its
         // subject bounds as if they were a second foreground subject.
-        val landscapeContext = matches("sky", "cloud", "horizon")
+        val landscapeContext = matches("sky", "cloud", "clouds", "horizon", "sun", "sunlight")
         val landscape = landscapeHero || landscapeContext
         val architecture = matches(
             "building", "house", "bridge", "tower", "church", "architecture",
