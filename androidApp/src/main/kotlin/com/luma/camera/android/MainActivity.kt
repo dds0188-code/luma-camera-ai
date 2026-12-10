@@ -102,6 +102,7 @@ import com.luma.camera.analysis.GuidedShootingInput
 import com.luma.camera.analysis.GuidedShootingState
 import com.luma.camera.analysis.GuidedStage
 import com.luma.camera.analysis.SceneClassifier
+import com.luma.camera.analysis.SceneRecognitionStabilizer
 import com.luma.camera.analysis.SceneLabelInput
 import com.luma.camera.analysis.DetectedSubjectInput
 import com.luma.camera.analysis.SubjectCompositionAnalyzer
