@@ -448,9 +448,12 @@ class GuidedShootingDirectorTest {
         )
         state = GuidedShootingDirector.advance(state, acquired)
         assertEquals(GuidedStage.COMPOSITION, state.stage)
-        assertEquals(1, state.stableFrames)
+        assertEquals(0, state.stableFrames)
         assertEquals(0.38, state.targetCenterX, 0.001)
-        assertEquals(0.62, state.targetCenterY, 0.001)
+        assertEquals(0.38, state.targetCenterY, 0.001)
+        val aligned = acquired.copy(subjectCenterY = 0.38)
+        state = GuidedShootingDirector.advance(state, aligned)
+        assertEquals(1, state.stableFrames)
     }
 
     @Test fun twoFoodSubjectsUseCenteredGroupCompositionTarget() {
