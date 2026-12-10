@@ -528,4 +528,23 @@ class SubjectCompositionAnalyzerTest {
         assertEquals("Railing", result?.label)
     }
 
+
+    @Test fun foodHeroOutranksTablewareWhenDetectionGeometryIsComparable() {
+        val plate = DetectedSubjectInput(0.30, 0.30, 0.62, 0.70, "Plate", 0.94)
+        val pizza = DetectedSubjectInput(0.31, 0.31, 0.63, 0.71, "Pizza", 0.90)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(plate, pizza), intent = ShootingIntent.FOOD
+        )
+        assertEquals("Pizza", result?.label)
+    }
+
+    @Test fun coffeeCupRemainsAValidHeroWhenNoEdibleItemIsDetected() {
+        val cup = DetectedSubjectInput(0.32, 0.30, 0.66, 0.72, "Coffee cup", 0.92)
+        val table = DetectedSubjectInput(0.02, 0.08, 0.98, 0.94, "Table", 0.99)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(table, cup), intent = ShootingIntent.FOOD
+        )
+        assertEquals("Coffee cup", result?.label)
+    }
+
 }
