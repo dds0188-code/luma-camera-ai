@@ -29,6 +29,8 @@ jobs:
           gradle-version: '8.14.3'
       - name: Run shared logic tests
         run: gradle :shared:desktopTest
+      - name: Compile Android app sources without packaging an APK
+        run: gradle :androidApp:compileDebugKotlin
 
 
   debug-apk:
