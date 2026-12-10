@@ -566,6 +566,24 @@ class SubjectCompositionAnalyzerTest {
         assertEquals("Rock formation", result?.label)
     }
 
+    @Test fun portraitShapePriorPrefersPlausibleVerticalPersonBox() {
+        val wide = DetectedSubjectInput(0.10, 0.25, 0.70, 0.65, "Person", 0.88)
+        val portrait = DetectedSubjectInput(0.62, 0.12, 0.82, 0.82, "Person", 0.88)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(wide, portrait), intent = ShootingIntent.PORTRAIT
+        )
+        assertEquals(portrait, result?.selectedSubject)
+    }
+
+    @Test fun landscapeShapePriorPrefersWideNaturalFeatureWhenEvidenceIsEqual() {
+        val narrow = DetectedSubjectInput(0.10, 0.15, 0.30, 0.85, "Mountain", 0.88)
+        val wide = DetectedSubjectInput(0.45, 0.30, 0.95, 0.70, "Mountain", 0.88)
+        val result = SubjectCompositionAnalyzer.analyze(
+            listOf(narrow, wide), intent = ShootingIntent.LANDSCAPE
+        )
+        assertEquals(wide, result?.selectedSubject)
+    }
+
     @Test fun landscapeHeroOutranksBroadSkyDetection() {
         val sky = DetectedSubjectInput(0.02, 0.02, 0.98, 0.50, "Sky", 0.99)
         val mountain = DetectedSubjectInput(0.28, 0.24, 0.82, 0.82, "Mountain", 0.88)
