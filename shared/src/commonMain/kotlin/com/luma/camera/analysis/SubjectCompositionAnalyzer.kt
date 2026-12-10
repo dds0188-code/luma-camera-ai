@@ -380,19 +380,22 @@ object SubjectCompositionAnalyzer {
             "counter", "shelf", "ground", "grass", "cloud"
         )
         val people = matches("person", "face", "people", "human", "man", "woman", "child")
-        val food = matches(
-            "food", "dish", "plate", "bowl", "cup", "coffee", "drink", "beverage",
-            "bottle", "cake", "pizza", "sandwich", "fruit", "meal", "dessert",
-            "bread", "pastry", "sushi", "salad", "cutlery", "spoon", "fork",
-            "tableware", "drinkware", "ice cream", "hot dog", "baked goods",
-            "espresso", "latte", "cappuccino", "tea", "mug", "glass", "teapot",
-            "croissant", "donut", "cookie", "waffle", "pancake", "pasta", "noodle",
-            "rice", "soup", "steak", "hamburger", "hotdog", "taco", "burrito",
-            "french fries", "potato", "cheese", "egg", "meat", "seafood", "shrimp",
-            "lobster", "crab", "fish", "chicken", "pork", "beef", "sausage",
-            "dumpling", "ramen", "sushi", "kebab", "curry", "sandwich", "toast",
-            "chocolate", "candy", "ice", "juice", "smoothie", "milk", "wine glass"
+        val foodHero = matches(
+            "food", "dish", "coffee", "drink", "beverage", "cake", "pizza",
+            "sandwich", "fruit", "meal", "dessert", "bread", "pastry", "sushi",
+            "salad", "ice cream", "hot dog", "baked goods", "espresso", "latte",
+            "cappuccino", "tea", "croissant", "donut", "cookie", "waffle",
+            "pancake", "pasta", "noodle", "rice", "soup", "steak", "hamburger",
+            "hotdog", "taco", "burrito", "french fries", "potato", "cheese",
+            "egg", "meat", "seafood", "shrimp", "lobster", "crab", "fish",
+            "chicken", "pork", "beef", "sausage", "dumpling", "ramen", "kebab",
+            "curry", "toast", "chocolate", "candy", "juice", "smoothie", "milk"
         )
+        val foodSupport = matches(
+            "plate", "bowl", "cup", "bottle", "cutlery", "spoon", "fork",
+            "tableware", "drinkware", "mug", "glass", "teapot", "wine glass"
+        )
+        val food = foodHero || foodSupport
         val landscape = matches(
             "mountain", "tree", "plant", "forest", "lake", "water", "river",
             "sea", "ocean", "flower", "field", "sunset", "sunrise", "sky",
@@ -409,7 +412,8 @@ object SubjectCompositionAnalyzer {
         val portrait = people || matches("clothing", "hair", "eye")
         val sceneAffinity = when (intent) {
             ShootingIntent.FOOD -> when {
-                food -> 1.42
+                foodHero -> 1.52
+                foodSupport -> 1.22
                 people -> 0.72
                 background -> 0.42
                 else -> 0.88
