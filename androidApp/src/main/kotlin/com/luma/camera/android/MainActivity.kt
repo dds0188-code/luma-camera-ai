@@ -783,13 +783,28 @@ private fun LumaCameraApplication() {
                         previousSubjectMotionObservation = faceObservation
                         subjectMotionGuidance = faceMotion?.recommendation.orEmpty()
                         subjectMotionSpeedPerSecond = faceMotion?.normalizedSpeedPerSecond
+                        // Keep motion estimation on raw detections, but render and score the
+                        // portrait guide from a temporally smoothed face box. ML Kit face bounds
+                        // can breathe slightly between frames even when the person is still.
                         val mappedX = (mapped.left + mapped.right) / 2.0
                         val mappedY = (mapped.top + mapped.bottom) / 2.0
                         val mappedArea = ((mapped.right - mapped.left) * (mapped.bottom - mapped.top)).coerceIn(0.0, 1.0)
-                        faceCenterX = mappedX; faceCenterY = mappedY; faceArea = mappedArea
-                        aiGuideCenterX = mappedX; aiGuideCenterY = mappedY; aiGuideAreaRatio = mappedArea
-                        aiGuideBoxLeft = mapped.left; aiGuideBoxTop = mapped.top
-                        aiGuideBoxRight = mapped.right; aiGuideBoxBottom = mapped.bottom
+                        val hadTrackedFace = faceArea > 0.001
+                        val smoothedFaceBox = SubjectTrackingSmoother.update(
+                            previous = if (hadTrackedFace) TrackingBox(
+                                aiGuideBoxLeft, aiGuideBoxTop, aiGuideBoxRight, aiGuideBoxBottom
+                            ) else null,
+                            detected = TrackingBox(mapped.left, mapped.top, mapped.right, mapped.bottom),
+                            confidence = faceTrack.confidence
+                        )
+                        val guideX = smoothedFaceBox.centerX
+                        val guideY = smoothedFaceBox.centerY
+                        val guideArea = ((smoothedFaceBox.right - smoothedFaceBox.left) *
+                            (smoothedFaceBox.bottom - smoothedFaceBox.top)).coerceIn(0.0, 1.0)
+                        faceCenterX = guideX; faceCenterY = guideY; faceArea = guideArea
+                        aiGuideCenterX = guideX; aiGuideCenterY = guideY; aiGuideAreaRatio = guideArea
+                        aiGuideBoxLeft = smoothedFaceBox.left; aiGuideBoxTop = smoothedFaceBox.top
+                        aiGuideBoxRight = smoothedFaceBox.right; aiGuideBoxBottom = smoothedFaceBox.bottom
                         val faceLighting = if (lightingSamples.size == lightingWidth * lightingHeight) {
                             runCatching {
                                 LightingSceneAnalyzer.analyzeSubject(
@@ -809,22 +824,25 @@ private fun LumaCameraApplication() {
                             suggestedExposureIndex = suggestion?.targetIndex
                         }
                         val faceConfidence = faceTrack.confidence
-                        aiEdgeClearance = minOf(mapped.left, mapped.top, 1.0 - mapped.right, 1.0 - mapped.bottom).coerceAtLeast(0.0)
+                        aiEdgeClearance = minOf(
+                            smoothedFaceBox.left, smoothedFaceBox.top,
+                            1.0 - smoothedFaceBox.right, 1.0 - smoothedFaceBox.bottom
+                        ).coerceAtLeast(0.0)
                         val portraitAdvice = AestheticCompositionAdvisor.evaluate(
                             intent = ShootingIntent.PORTRAIT,
-                            centerX = mappedX,
-                            centerY = mappedY,
-                            areaRatio = mappedArea,
+                            centerX = guideX,
+                            centerY = guideY,
+                            areaRatio = guideArea,
                             edgeClearanceRatio = aiEdgeClearance,
                             confidence = faceConfidence,
                             backgroundDistractionCount = 0,
                             overlapWarning = false,
                             grouped = false,
                             frameMargins = CompositionFrameMargins(
-                                left = mapped.left,
-                                top = mapped.top,
-                                right = 1.0 - mapped.right,
-                                bottom = 1.0 - mapped.bottom
+                                left = smoothedFaceBox.left,
+                                top = smoothedFaceBox.top,
+                                right = 1.0 - smoothedFaceBox.right,
+                                bottom = 1.0 - smoothedFaceBox.bottom
                             )
                         )
                         aiCompositionScore = portraitAdvice.score
