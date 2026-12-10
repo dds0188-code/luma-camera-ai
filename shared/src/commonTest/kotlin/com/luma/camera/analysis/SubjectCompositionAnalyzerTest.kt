@@ -567,8 +567,8 @@ class SubjectCompositionAnalyzerTest {
     }
 
     @Test fun portraitShapePriorPrefersPlausibleVerticalPersonBox() {
-        val wide = DetectedSubjectInput(0.10, 0.25, 0.70, 0.65, "Person", 0.88)
-        val portrait = DetectedSubjectInput(0.62, 0.12, 0.82, 0.82, "Person", 0.88)
+        val wide = DetectedSubjectInput(0.20, 0.40, 0.80, 0.60, "Person", 0.88)
+        val portrait = DetectedSubjectInput(0.40, 0.20, 0.60, 0.80, "Person", 0.88)
         val result = SubjectCompositionAnalyzer.analyze(
             listOf(wide, portrait), intent = ShootingIntent.PORTRAIT
         )
@@ -576,8 +576,8 @@ class SubjectCompositionAnalyzerTest {
     }
 
     @Test fun landscapeShapePriorPrefersWideNaturalFeatureWhenEvidenceIsEqual() {
-        val narrow = DetectedSubjectInput(0.10, 0.15, 0.30, 0.85, "Mountain", 0.88)
-        val wide = DetectedSubjectInput(0.45, 0.30, 0.95, 0.70, "Mountain", 0.88)
+        val narrow = DetectedSubjectInput(0.40, 0.25, 0.60, 0.75, "Mountain", 0.88)
+        val wide = DetectedSubjectInput(0.25, 0.40, 0.75, 0.60, "Mountain", 0.88)
         val result = SubjectCompositionAnalyzer.analyze(
             listOf(narrow, wide), intent = ShootingIntent.LANDSCAPE
         )
