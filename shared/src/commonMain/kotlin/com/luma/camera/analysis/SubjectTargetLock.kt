@@ -110,4 +110,21 @@ object SubjectTargetLock {
         )
         return Decision(next, current, true)
     }
+
+    private fun intersectionOverUnion(
+        first: DetectedSubjectInput,
+        second: DetectedSubjectInput
+    ): Double {
+        val intersectionWidth = (minOf(first.right, second.right) - maxOf(first.left, second.left))
+            .coerceAtLeast(0.0)
+        val intersectionHeight = (minOf(first.bottom, second.bottom) - maxOf(first.top, second.top))
+            .coerceAtLeast(0.0)
+        val intersection = intersectionWidth * intersectionHeight
+        val firstArea = (first.right - first.left).coerceAtLeast(0.0) *
+            (first.bottom - first.top).coerceAtLeast(0.0)
+        val secondArea = (second.right - second.left).coerceAtLeast(0.0) *
+            (second.bottom - second.top).coerceAtLeast(0.0)
+        val union = firstArea + secondArea - intersection
+        return if (union > 0.0) intersection / union else 0.0
+    }
 }
