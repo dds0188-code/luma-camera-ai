@@ -30,7 +30,9 @@ object SubjectTargetLock {
         releaseAfterMisses: Int = 3,
         incumbentDistance: Double = 0.28,
         challengerDistance: Double = 0.14,
-        minimumConfidence: Double = 0.30
+        minimumConfidence: Double = 0.30,
+        maxImmediateScaleChange: Double = 2.2,
+        maxChallengerScaleChange: Double = 1.6
     ): Decision {
         val confirmations = requiredConfirmations.coerceAtLeast(1)
         val releaseThreshold = releaseAfterMisses.coerceAtLeast(1)
@@ -86,7 +88,10 @@ object SubjectTargetLock {
         // window instead of pulling the guide away in a single frame.
         val overlap = intersectionOverUnion(current, cleanCandidate)
         val labelsCompatible = areLabelsCompatible(current.label, cleanCandidate.label)
-        if (distance <= incumbentDistance && labelsCompatible && (overlap >= 0.06 || distance <= 0.08)) {
+        val incumbentScaleCompatible = scaleCompatible(current, cleanCandidate, maxImmediateScaleChange)
+        if (distance <= incumbentDistance && labelsCompatible && incumbentScaleCompatible &&
+            (overlap >= 0.06 || distance <= 0.08)
+        ) {
             val next = State(lockedSubject = cleanCandidate)
             return Decision(next, cleanCandidate, false)
         }
@@ -95,9 +100,10 @@ object SubjectTargetLock {
         val oldX = oldChallenger?.let { (it.left + it.right) / 2.0 }
         val oldY = oldChallenger?.let { (it.top + it.bottom) / 2.0 }
         val oldChallengerLabel = oldChallenger?.label
-        val sameChallenger = oldX != null && oldY != null &&
+        val sameChallenger = oldX != null && oldY != null && oldChallenger != null &&
             hypot(centerX - oldX, centerY - oldY) <= challengerDistance &&
-            areLabelsCompatible(oldChallengerLabel, cleanCandidate.label)
+            areLabelsCompatible(oldChallengerLabel, cleanCandidate.label) &&
+            scaleCompatible(oldChallenger, cleanCandidate, maxChallengerScaleChange)
         val challengerFrames = if (sameChallenger) previous.challengerFrames + 1 else 1
 
         if (challengerFrames >= confirmations) {
@@ -112,6 +118,25 @@ object SubjectTargetLock {
             missedFrames = 0
         )
         return Decision(next, current, true)
+    }
+
+    /**
+     * Rejects one-frame detector scale explosions. A real approach/reframe is allowed,
+     * but must be confirmed over consecutive frames before it can replace the incumbent.
+     */
+    private fun scaleCompatible(
+        first: DetectedSubjectInput,
+        second: DetectedSubjectInput,
+        maximumChange: Double
+    ): Boolean {
+        val limit = maximumChange.takeIf { it.isFinite() && it >= 1.0 } ?: 2.2
+        val firstWidth = (first.right - first.left).coerceAtLeast(0.005)
+        val firstHeight = (first.bottom - first.top).coerceAtLeast(0.005)
+        val secondWidth = (second.right - second.left).coerceAtLeast(0.005)
+        val secondHeight = (second.bottom - second.top).coerceAtLeast(0.005)
+        val widthScale = secondWidth / firstWidth
+        val heightScale = secondHeight / firstHeight
+        return maxOf(widthScale, 1.0 / widthScale, heightScale, 1.0 / heightScale) <= limit
     }
 
     /** A geometrically overlapping box can still belong to a different nearby object. */

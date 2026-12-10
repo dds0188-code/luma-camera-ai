@@ -37,6 +37,13 @@ object SubjectTrackingSmoother {
             maxOf(heightScale, 1.0 / heightScale)
         )
         val distance = hypot(next.centerX - old.centerX, next.centerY - old.centerY)
+        val widthDelta = kotlin.math.abs(nextWidth - oldWidth)
+        val heightDelta = kotlin.math.abs(nextHeight - oldHeight)
+
+        // Ignore sub-pixel-scale detector breathing. This deadband is deliberately
+        // small enough not to hide meaningful subject movement, but prevents a static
+        // face/object box from shimmering on every preview frame.
+        if (distance <= 0.004 && widthDelta <= 0.008 && heightDelta <= 0.008) return old
 
         // A low-confidence detection far from the incumbent is more likely to be a
         // one-frame target switch than genuine subject motion. Hold the incumbent

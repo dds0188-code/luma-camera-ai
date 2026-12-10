@@ -18,6 +18,20 @@ class SubjectTrackingSmootherTest {
         assertTrue(result.centerX < detected.centerX)
     }
 
+    @Test fun tinyDetectorBreathingWithinDeadbandKeepsOverlayExactlyStill() {
+        val previous = TrackingBox(0.20, 0.20, 0.60, 0.60)
+        val detected = TrackingBox(0.202, 0.202, 0.602, 0.602)
+        assertEquals(previous, SubjectTrackingSmoother.update(previous, detected, 0.95))
+    }
+
+    @Test fun meaningfulMovementOutsideDeadbandStillMovesTheGuide() {
+        val previous = TrackingBox(0.20, 0.20, 0.60, 0.60)
+        val detected = TrackingBox(0.22, 0.20, 0.62, 0.60)
+        val result = SubjectTrackingSmoother.update(previous, detected, 0.95)
+        assertTrue(result.centerX > previous.centerX)
+        assertTrue(result.centerX < detected.centerX)
+    }
+
     @Test fun lowConfidenceLargeJumpHoldsIncumbentToPreventTargetSwitch() {
         val previous = TrackingBox(0.10, 0.20, 0.30, 0.50)
         val detected = TrackingBox(0.70, 0.20, 0.90, 0.50)

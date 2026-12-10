@@ -39,6 +39,27 @@ class SubjectTargetLockTest {
     }
 
 
+    @Test fun suddenSameLabelScaleExplosionMustBeConfirmedBeforeReplacingLock() {
+        val incumbent = DetectedSubjectInput(0.41, 0.38, 0.59, 0.62, "Coffee cup", 0.92)
+        val enlarged = DetectedSubjectInput(0.275, 0.20, 0.725, 0.80, "Coffee cup", 0.96)
+        var state = SubjectTargetLock.State(lockedSubject = incumbent)
+
+        val first = SubjectTargetLock.update(state, enlarged)
+        assertEquals(incumbent, first.subject)
+        assertTrue(first.switchPending)
+        assertEquals(1, first.state.challengerFrames)
+        state = first.state
+
+        val second = SubjectTargetLock.update(state, enlarged)
+        assertEquals(incumbent, second.subject)
+        assertEquals(2, second.state.challengerFrames)
+        state = second.state
+
+        val confirmed = SubjectTargetLock.update(state, enlarged)
+        assertEquals(enlarged, confirmed.subject)
+        assertFalse(confirmed.switchPending)
+    }
+
     @Test fun overlappingButSemanticallyDifferentObjectMustPassSwitchConfirmation() {
         val cup = subject(0.20, "Coffee cup")
         val spoon = subject(0.20, "Spoon")

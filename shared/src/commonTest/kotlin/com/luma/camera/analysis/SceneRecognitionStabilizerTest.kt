@@ -24,6 +24,32 @@ class SceneRecognitionStabilizerTest {
     }
 
     @Test
+    fun lowConfidenceSceneLabelsCannotPromoteOrRefreshAMode() {
+        val weak = SceneClassification(ShootingIntent.FOOD, 0.42, listOf("food"))
+        val first = SceneRecognitionStabilizer.update(SceneRecognitionStabilizer.State(), weak)
+        assertNull(first.stableIntent)
+        assertNull(first.candidateIntent)
+        assertEquals(1, first.missedFrames)
+
+        var confirmed = SceneRecognitionStabilizer.State()
+        confirmed = SceneRecognitionStabilizer.update(confirmed, classification(ShootingIntent.FOOD))
+        confirmed = SceneRecognitionStabilizer.update(confirmed, classification(ShootingIntent.FOOD))
+        val uncertain = SceneRecognitionStabilizer.update(confirmed, weak)
+        assertEquals(ShootingIntent.FOOD, uncertain.stableIntent)
+        assertEquals(1, uncertain.missedFrames)
+        assertNull(uncertain.candidateIntent)
+    }
+
+    @Test
+    fun nonFiniteSceneConfidenceIsTreatedAsAnUncertainFrame() {
+        val invalid = SceneClassification(ShootingIntent.ARCHITECTURE, Double.NaN, listOf("building"))
+        val state = SceneRecognitionStabilizer.update(SceneRecognitionStabilizer.State(), invalid)
+        assertNull(state.stableIntent)
+        assertNull(state.candidateIntent)
+        assertEquals(1, state.missedFrames)
+    }
+
+    @Test
     fun alternatingSceneLabelsDoNotCauseModeSuggestionFlapping() {
         var state = SceneRecognitionStabilizer.State()
         state = SceneRecognitionStabilizer.update(state, classification(ShootingIntent.FOOD))

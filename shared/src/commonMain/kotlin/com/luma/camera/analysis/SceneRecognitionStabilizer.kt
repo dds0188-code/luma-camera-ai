@@ -19,11 +19,16 @@ object SceneRecognitionStabilizer {
         previous: State,
         classification: SceneClassification?,
         requiredConfirmations: Int = 2,
-        clearAfterMisses: Int = 3
+        clearAfterMisses: Int = 3,
+        minimumConfidence: Double = 0.58
     ): State {
         val confirmations = requiredConfirmations.coerceAtLeast(1)
         val missLimit = clearAfterMisses.coerceAtLeast(1)
-        if (classification == null) {
+        val threshold = minimumConfidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.58
+        val reliableClassification = classification?.takeIf {
+            it.confidence.isFinite() && it.confidence in threshold..1.0
+        }
+        if (reliableClassification == null) {
             val misses = previous.missedFrames + 1
             return if (misses >= missLimit) {
                 State()
@@ -32,7 +37,7 @@ object SceneRecognitionStabilizer {
             }
         }
 
-        val intent = classification.intent
+        val intent = reliableClassification.intent
         if (intent == previous.stableIntent) {
             return State(stableIntent = intent)
         }
