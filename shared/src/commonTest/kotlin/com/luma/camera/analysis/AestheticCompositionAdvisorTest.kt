@@ -19,7 +19,7 @@ class AestheticCompositionAdvisorTest {
         )
         assertEquals(0.50, advice.targetX, 0.001)
         assertEquals(0.38, advice.targetY, 0.001)
-        assertTrue(advice.guidance.contains("시선 방향"))
+        assertTrue(advice.guidance.contains("눈 위치"))
     }
 
     @Test fun foodSceneRewardsIntentionalCenteredFoodFraming() {
