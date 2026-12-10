@@ -201,8 +201,11 @@ object SubjectCompositionAnalyzer {
             candidate === chosen || (
                 candidate.confidence >= 0.45 &&
                     candidate.area <= 0.55 &&
-                    semanticRelevance(candidate.subject.label, intent) >=
-                        if (intent == ShootingIntent.FOOD) 1.30 else 1.20
+                    (
+                        semanticRelevance(candidate.subject.label, intent) >=
+                            if (intent == ShootingIntent.FOOD) 1.30 else 1.20 ||
+                            (intent == ShootingIntent.FOOD && isFoodAccessory(candidate.subject.label))
+                    )
                 )
         }
         val groupLeft = groupMembers.minOf { it.subject.left }
@@ -390,6 +393,12 @@ object SubjectCompositionAnalyzer {
      * the active scene as compatible for temporal tracking, without equating unrelated
      * background labels with the selected subject.
      */
+    private fun isFoodAccessory(label: String?): Boolean {
+        val normalized = label?.lowercase()?.trim()?.replace('_', ' ') ?: return false
+        val words = normalized.split(" ").filter { it.isNotBlank() }.toSet()
+        return words.any { it in setOf("spoon", "fork", "knife", "cutlery") }
+    }
+
     private fun labelsShareSceneFamily(a: String?, b: String, intent: ShootingIntent?): Boolean {
         if (a.isNullOrBlank() || b.isBlank()) return false
         val affinityA = semanticRelevance(a, intent)
