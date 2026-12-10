@@ -88,7 +88,6 @@ object SubjectTargetLock {
         val oldX = oldChallenger?.let { (it.left + it.right) / 2.0 }
         val oldY = oldChallenger?.let { (it.top + it.bottom) / 2.0 }
         val sameChallenger = oldX != null && oldY != null &&
-            oldChallenger?.label.equals(cleanCandidate.label, ignoreCase = true) &&
             hypot(centerX - oldX, centerY - oldY) <= challengerDistance
         val challengerFrames = if (sameChallenger) previous.challengerFrames + 1 else 1
 
