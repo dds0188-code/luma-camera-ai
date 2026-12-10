@@ -396,14 +396,19 @@ object SubjectCompositionAnalyzer {
             "tableware", "drinkware", "mug", "glass", "teapot", "wine glass"
         )
         val food = foodHero || foodSupport
-        val landscape = matches(
+        val landscapeHero = matches(
             "mountain", "tree", "plant", "forest", "lake", "water", "river",
-            "sea", "ocean", "flower", "field", "sunset", "sunrise", "sky",
-            "waterfall", "coast", "coastline", "beach", "horizon", "terrain",
-            "rock", "rock formation", "cliff", "island", "desert", "valley", "hill",
-            "meadow", "snow", "volcano", "glacier", "canyon", "bay", "pond",
-            "stream", "grassland", "wetland", "reef", "dune", "cave"
+            "sea", "ocean", "flower", "field", "waterfall", "coast", "coastline",
+            "beach", "terrain", "rock", "rock formation", "cliff", "island",
+            "desert", "valley", "hill", "meadow", "snow", "volcano", "glacier",
+            "canyon", "bay", "pond", "stream", "grassland", "wetland", "reef",
+            "dune", "cave", "sunset", "sunrise"
         )
+        // Sky, clouds and horizon are useful environmental context, but broad
+        // detections should not displace the actual landscape feature or join its
+        // subject bounds as if they were a second foreground subject.
+        val landscapeContext = matches("sky", "cloud", "horizon")
+        val landscape = landscapeHero || landscapeContext
         val architecture = matches(
             "building", "house", "bridge", "tower", "church", "architecture",
             "facade", "column", "arch", "staircase", "window", "door", "roof",
@@ -428,7 +433,8 @@ object SubjectCompositionAnalyzer {
                 else -> 0.92
             }
             ShootingIntent.LANDSCAPE -> when {
-                landscape -> 1.38
+                landscapeHero -> 1.48
+                landscapeContext -> 0.78
                 architecture -> 0.92
                 people -> 0.68
                 background -> 0.82
