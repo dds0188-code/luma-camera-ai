@@ -83,4 +83,26 @@ class CaptureReadinessAdvisorTest {
         assertTrue(result.ready)
     }
 
+
+    @Test fun outOfRangeDetectionConfidenceCannotPassReadiness() {
+        val result = CaptureReadinessAdvisor.evaluate(goodInput().copy(detectionConfidence = 1.4))
+        assertFalse(result.ready)
+        assertTrue(result.issues.any { it.contains("인식이 불안정") })
+    }
+
+    @Test fun malformedCompositionAndEdgeMetricsAreRejected() {
+        val result = CaptureReadinessAdvisor.evaluate(
+            goodInput().copy(compositionScore = 140, edgeClearanceRatio = Double.NaN)
+        )
+        assertFalse(result.ready)
+        assertTrue(result.issues.any { it.contains("구도") })
+        assertTrue(result.issues.any { it.contains("여백") })
+    }
+
+    @Test fun impossibleStableFrameCountIsNotAcceptedAsReady() {
+        val result = CaptureReadinessAdvisor.evaluate(goodInput().copy(stableFrames = 999))
+        assertFalse(result.ready)
+        assertTrue(result.issues.any { it.contains("안정") })
+    }
+
 }
