@@ -7,8 +7,7 @@ import kotlin.math.hypot
  *
  * Nearby detections update the incumbent immediately. A distant candidate must remain
  * spatially consistent for several consecutive frames before it can replace the lock.
- * Short detector dropouts retain the incumbent briefly, preventing background objects
- * from taking over the composition guide for a single noisy frame.
+ * Weak or malformed detections are treated as misses so they cannot drag the guide.
  */
 object SubjectTargetLock {
     data class State(
@@ -30,13 +29,33 @@ object SubjectTargetLock {
         requiredConfirmations: Int = 3,
         releaseAfterMisses: Int = 3,
         incumbentDistance: Double = 0.28,
-        challengerDistance: Double = 0.14
+        challengerDistance: Double = 0.14,
+        minimumConfidence: Double = 0.30
     ): Decision {
         val confirmations = requiredConfirmations.coerceAtLeast(1)
         val releaseThreshold = releaseAfterMisses.coerceAtLeast(1)
         val current = previous.lockedSubject
 
-        if (candidate == null) {
+        val cleanCandidate = candidate?.let { raw ->
+            val left = raw.left.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@let null
+            val top = raw.top.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@let null
+            val right = raw.right.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@let null
+            val bottom = raw.bottom.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@let null
+            val confidence = raw.confidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return@let null
+            if (right - left <= 0.015 || bottom - top <= 0.015 || confidence < minimumConfidence.coerceIn(0.0, 1.0)) {
+                return@let null
+            }
+            raw.copy(
+                left = left,
+                top = top,
+                right = right,
+                bottom = bottom,
+                label = raw.label?.trim()?.takeIf { it.isNotEmpty() },
+                confidence = confidence
+            )
+        }
+
+        if (cleanCandidate == null) {
             val misses = previous.missedFrames + 1
             val retained = if (misses >= releaseThreshold) null else current
             val next = State(
@@ -48,13 +67,6 @@ object SubjectTargetLock {
             return Decision(next, retained, false)
         }
 
-        val cleanCandidate = candidate.copy(
-            left = candidate.left.coerceIn(0.0, 1.0),
-            top = candidate.top.coerceIn(0.0, 1.0),
-            right = candidate.right.coerceIn(0.0, 1.0),
-            bottom = candidate.bottom.coerceIn(0.0, 1.0),
-            confidence = candidate.confidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
-        )
         val centerX = (cleanCandidate.left + cleanCandidate.right) / 2.0
         val centerY = (cleanCandidate.top + cleanCandidate.bottom) / 2.0
 
@@ -76,6 +88,7 @@ object SubjectTargetLock {
         val oldX = oldChallenger?.let { (it.left + it.right) / 2.0 }
         val oldY = oldChallenger?.let { (it.top + it.bottom) / 2.0 }
         val sameChallenger = oldX != null && oldY != null &&
+            oldChallenger?.label.equals(cleanCandidate.label, ignoreCase = true) &&
             hypot(centerX - oldX, centerY - oldY) <= challengerDistance
         val challengerFrames = if (sameChallenger) previous.challengerFrames + 1 else 1
 
