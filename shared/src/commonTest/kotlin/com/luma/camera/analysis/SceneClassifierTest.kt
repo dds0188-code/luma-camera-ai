@@ -71,4 +71,18 @@ class SceneClassifierTest {
         assertEquals(ShootingIntent.FOOD, SceneClassifier.classify(listOf(SceneLabelInput("espresso", 0.88)))?.intent)
         assertEquals(ShootingIntent.FOOD, SceneClassifier.classify(listOf(SceneLabelInput("tableware", 0.86)))?.intent)
     }
+    @Test
+    fun recognizesExpandedFoodScenesForAutomaticModeSuggestions() {
+        listOf("French fries", "Pasta", "Steak", "Dumpling", "Smoothie").forEach { label ->
+            assertEquals(ShootingIntent.FOOD, SceneClassifier.classify(listOf(SceneLabelInput(label, 0.88)))?.intent, label)
+        }
+    }
+
+    @Test
+    fun recognizesArchitecturalDetailsForAutomaticModeSuggestions() {
+        listOf("Interior design", "Railing", "Staircase", "Archway", "Fountain").forEach { label ->
+            assertEquals(ShootingIntent.ARCHITECTURE, SceneClassifier.classify(listOf(SceneLabelInput(label, 0.88)))?.intent, label)
+        }
+    }
+
 }
