@@ -27,6 +27,17 @@ class SubjectTargetLockTest {
         assertFalse(decision.switchPending)
     }
 
+    @Test fun nearbyButNonOverlappingObjectMustPassSwitchConfirmation() {
+        val incumbent = subject(0.20, "Cup")
+        val adjacentObject = subject(0.40, "Spoon")
+        val decision = SubjectTargetLock.update(
+            SubjectTargetLock.State(lockedSubject = incumbent), adjacentObject
+        )
+        assertEquals(incumbent, decision.subject)
+        assertTrue(decision.switchPending)
+        assertEquals(1, decision.state.challengerFrames)
+    }
+
     @Test fun distantBackgroundCandidateCannotReplaceTargetOnOneFrame() {
         val incumbent = subject(0.18, "Cup")
         val background = subject(0.72, "Table", 0.99)
