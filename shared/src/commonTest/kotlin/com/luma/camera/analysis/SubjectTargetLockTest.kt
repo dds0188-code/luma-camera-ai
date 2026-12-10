@@ -127,4 +127,17 @@ class SubjectTargetLockTest {
         assertNotNull(final.subject)
         assertEquals(next, final.subject)
     }
+
+    @Test fun equivalentMultiWordLabelsRemainLockedAcrossWhitespaceVariation() {
+        val incumbent = DetectedSubjectInput(0.20, 0.30, 0.48, 0.62, "Coffee cup", 0.90)
+        val sameSubject = DetectedSubjectInput(0.21, 0.30, 0.49, 0.62, "Coffee   cup", 0.88)
+        val decision = SubjectTargetLock.update(
+            SubjectTargetLock.State(lockedSubject = incumbent),
+            sameSubject
+        )
+        assertEquals(sameSubject, decision.subject)
+        assertFalse(decision.switchPending)
+        assertEquals(0, decision.state.challengerFrames)
+    }
+
 }
