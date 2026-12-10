@@ -219,7 +219,7 @@ object GuidedShootingDirector {
     ): Pair<Double, Double> {
         if (reliableSubject) return preferredCompositionTarget(input)
         return when (input.intent) {
-            ShootingIntent.PORTRAIT -> 0.50 to 0.42
+            ShootingIntent.PORTRAIT -> 0.50 to 0.38
             ShootingIntent.FOOD -> 0.50 to 0.54
             ShootingIntent.LANDSCAPE, ShootingIntent.ARCHITECTURE -> 0.50 to 0.50
         }
@@ -229,7 +229,7 @@ object GuidedShootingDirector {
         val centerX = safeUnit(input.subjectCenterX, 0.5)
         val centerY = safeUnit(input.subjectCenterY, 0.5)
         return when (input.intent) {
-            ShootingIntent.PORTRAIT -> preferredThird(centerX) to 0.42
+            ShootingIntent.PORTRAIT -> 0.50 to 0.38
             ShootingIntent.FOOD -> if (input.visibleSubjectCount >= 2) {
                 0.50 to 0.54
             } else {
