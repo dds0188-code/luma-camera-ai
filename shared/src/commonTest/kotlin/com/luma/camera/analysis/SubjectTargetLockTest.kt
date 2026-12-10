@@ -133,6 +133,37 @@ class SubjectTargetLockTest {
         assertNull(thirdMiss.state.lockedSubject)
     }
 
+    @Test fun sameSubjectReacquiredAfterBriefMissesKeepsExistingLock() {
+        val incumbent = subject(0.20, "Coffee cup")
+        val moved = subject(0.25, "Coffee cup")
+        val firstMiss = SubjectTargetLock.update(
+            SubjectTargetLock.State(lockedSubject = incumbent), null
+        )
+        val secondMiss = SubjectTargetLock.update(firstMiss.state, null)
+        assertEquals(incumbent, secondMiss.subject)
+
+        val reacquired = SubjectTargetLock.update(secondMiss.state, moved)
+        assertEquals(moved, reacquired.subject)
+        assertFalse(reacquired.switchPending)
+        assertEquals(0, reacquired.state.missedFrames)
+        assertNull(reacquired.state.challenger)
+    }
+
+    @Test fun newSubjectCanAcquireImmediatelyAfterOldLockIsReleased() {
+        val incumbent = subject(0.20, "Coffee cup")
+        val firstMiss = SubjectTargetLock.update(
+            SubjectTargetLock.State(lockedSubject = incumbent), null
+        )
+        val secondMiss = SubjectTargetLock.update(firstMiss.state, null)
+        val released = SubjectTargetLock.update(secondMiss.state, null)
+        assertNull(released.subject)
+
+        val next = subject(0.72, "Building")
+        val acquired = SubjectTargetLock.update(released.state, next)
+        assertEquals(next, acquired.subject)
+        assertFalse(acquired.switchPending)
+    }
+
     @Test fun confirmedNewTargetCanReplaceIncumbentAfterRepeatedEvidence() {
         val incumbent = subject(0.18)
         val next = subject(0.72, "Building")
