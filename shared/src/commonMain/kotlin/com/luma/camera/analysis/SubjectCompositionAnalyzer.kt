@@ -203,7 +203,7 @@ object SubjectCompositionAnalyzer {
                     candidate.area <= 0.55 &&
                     (
                         semanticRelevance(candidate.subject.label, intent) >=
-                            if (intent == ShootingIntent.FOOD) 1.30 else 1.20 ||
+                            (if (intent == ShootingIntent.FOOD) 1.30 else 1.20) ||
                             (intent == ShootingIntent.FOOD && isFoodAccessory(candidate.subject.label))
                     )
                 )
