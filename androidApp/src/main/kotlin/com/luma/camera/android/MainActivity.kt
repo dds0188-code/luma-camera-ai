@@ -397,14 +397,23 @@ private fun LumaCameraApplication() {
             subjectAspectRatio = if (shootingIntent == ShootingIntent.PORTRAIT) 0.75 else aiGuideAspectRatio,
             horizonTiltDegrees = horizonTilt.toDouble(),
             visibleSubjectCount = aiGuideSubjectCount,
-            detectionConfidence = aiDetectionConfidence
+            // ML Kit face detection supplies a concrete face box but no calibrated
+            // per-face probability. Treat a present face track as a valid detection for
+            // the director; keep the smoothed track confidence for scoring/stability.
+            detectionConfidence = if (shootingIntent == ShootingIntent.PORTRAIT && faceArea > 0.001) {
+                0.99
+            } else {
+                aiDetectionConfidence
+            }
         )
         val previous = guidedShootingState ?: GuidedShootingDirector.start(guidedInput)
         guidedShootingState = GuidedShootingDirector.advance(previous, guidedInput)
-        if (guidedShootingState?.stage == GuidedStage.COMPOSITION) {
-            aiGuideTargetX = guidedShootingState?.targetCenterX ?: aiGuideTargetX
-            aiGuideTargetY = guidedShootingState?.targetCenterY ?: aiGuideTargetY
-            aiGuideTargetLocked = true
+        guidedShootingState?.let { state ->
+            // Keep the recommendation anchor in sync at every stage, not only after
+            // composition starts. The dashed target is the next alignment destination.
+            aiGuideTargetX = state.targetCenterX
+            aiGuideTargetY = state.targetCenterY
+            aiGuideTargetLocked = state.stage == GuidedStage.COMPOSITION || state.targetDerivedFromSubject
         }
     }
 
@@ -1010,7 +1019,6 @@ private fun LumaCameraApplication() {
             }
         }
     )
-        Box(Modifier.align(Alignment.BottomEnd).padding(bottom = 150.dp, end = 8.dp)) { AppUpdateController() }
     }
 }
 
