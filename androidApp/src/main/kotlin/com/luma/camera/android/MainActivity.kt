@@ -634,7 +634,7 @@ private fun LumaCameraApplication() {
         focusPointY = focusPointY,
         focusPointVisible = focusPointVisible,
         updateContent = { AppUpdateController() },
-        adviceSummary = if (captureReadiness.ready) captureReadiness.title else guidedShootingState?.instruction ?: captureReadiness.title,
+        adviceSummary = guidedShootingState?.instruction ?: captureReadiness.title,
         adviceLines = adviceLines,
         suggestedZoomRatio = if (guidedShootingState?.stage == GuidedStage.ZOOM) guidedShootingState?.targetZoomRatio else null,
         onApplySuggestedZoom = { zoomAction?.invoke(it) },
