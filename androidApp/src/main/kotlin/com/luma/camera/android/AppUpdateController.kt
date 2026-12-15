@@ -185,20 +185,42 @@ internal fun AppUpdateController() {
         status = "Android 설치 확인 화면에서 업데이트를 완료해 주세요."
     }
 
+    fun startUpdateFlow() {
+        if (busy) return
+        val readyFile = downloadedApk
+        if (readyFile != null && readyFile.exists()) {
+            installDownloadedApk(readyFile)
+            return
+        }
+        scope.launch {
+            update = null
+            downloadedApk = null
+            checkForUpdate()
+            val available = update ?: return@launch
+            busy = true
+            try {
+                status = "v${available.versionName} 다운로드 중…"
+                val apk = downloadUpdate(available)
+                downloadedApk = apk
+                status = "다운로드 및 SHA-256 검증 완료 · 설치 화면을 여는 중…"
+                installDownloadedApk(apk)
+            } catch (error: Exception) {
+                status = error.localizedMessage ?: "업데이트 처리에 실패했습니다."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     LaunchedEffect(Unit) { checkForUpdate() }
 
-    Column(modifier = Modifier.padding(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(
-                onClick = {
-                    if (!busy) {
-                        update = null
-                        downloadedApk = null
-                        scope.launch { checkForUpdate() }
-                    }
-                },
-                enabled = !busy
-            ) { Text(if (busy) "확인 중…" else "다시 확인") }
+    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(
+            onClick = { startUpdateFlow() },
+            enabled = !busy,
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text(if (busy) "업데이트 처리 중…" else "업데이트 확인 및 설치")
         }
         Text(
             status,
@@ -213,31 +235,10 @@ internal fun AppUpdateController() {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text("Luma Camera AI v${available.versionName} 업데이트", style = MaterialTheme.typography.titleSmall)
-                    Text("새 버전을 내려받고 파일 무결성을 확인한 뒤 Android 설치 화면을 엽니다.", style = MaterialTheme.typography.bodySmall)
-                    Text(status, style = MaterialTheme.typography.labelSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            enabled = !busy && downloadedApk == null,
-                            onClick = {
-                                scope.launch {
-                                    busy = true
-                                    status = "업데이트 다운로드 중…"
-                                    try {
-                                        downloadedApk = downloadUpdate(available)
-                                        status = "다운로드 및 SHA-256 검증 완료 · 설치를 진행할 수 있습니다."
-                                    } catch (error: Exception) {
-                                        status = error.message ?: "업데이트 다운로드에 실패했습니다."
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
-                            }
-                        ) { Text(if (busy) "처리 중…" else "다운로드") }
-                        val ready = downloadedApk
-                        if (ready != null) {
-                            Button(onClick = { installDownloadedApk(ready) }) { Text("설치") }
-                        }
-                    }
+                    Text(
+                        "버튼을 누르면 새 APK를 내려받고 SHA-256 검증 후 Android 설치 화면을 엽니다.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }
