@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'apk-build/**']
     tags: ["v*"]
   pull_request:
     branches: [main]
@@ -34,7 +34,7 @@ jobs:
 
 
   debug-apk:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/apk-build/')
     needs: android
     runs-on: ubuntu-latest
     steps:
