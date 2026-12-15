@@ -48,7 +48,7 @@ internal fun AppUpdateController() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var update by remember { mutableStateOf<CameraAppUpdate?>(null) }
-    var status by remember { mutableStateOf("업데이트 확인 중…") }
+    var status by remember { mutableStateOf("업데이트 확인 준비됨") }
     var busy by remember { mutableStateOf(false) }
     var downloadedApk by remember { mutableStateOf<File?>(null) }
 
@@ -66,6 +66,12 @@ internal fun AppUpdateController() {
                     setRequestProperty("User-Agent", "Luma-Camera-AI-Android")
                 }
                 try {
+                    if (connection.responseCode == HttpURLConnection.HTTP_NOT_FOUND) {
+                        return@withContext Pair(
+                            null,
+                            "공개된 업데이트 버전이 없습니다. 새 버전이 배포되면 여기서 확인할 수 있습니다."
+                        )
+                    }
                     if (connection.responseCode !in 200..299) {
                         throw IllegalStateException("업데이트 서버 응답 오류 (${connection.responseCode})")
                     }
@@ -104,7 +110,12 @@ internal fun AppUpdateController() {
             update = result.first
             status = result.second
         } catch (error: Exception) {
-            status = "업데이트 확인 실패 · 인터넷 연결을 확인해 주세요."
+            val detail = error.localizedMessage?.takeIf { it.isNotBlank() }
+            status = if (detail != null) {
+                "업데이트 확인 실패 · $detail"
+            } else {
+                "업데이트 확인 실패 · 인터넷 연결을 확인해 주세요."
+            }
         } finally {
             busy = false
         }
@@ -187,8 +198,13 @@ internal fun AppUpdateController() {
                     }
                 },
                 enabled = !busy
-            ) { Text("업데이트 확인") }
+            ) { Text(if (busy) "확인 중…" else "다시 확인") }
         }
+        Text(
+            status,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
         val available = update
         if (available != null) {
             Card(shape = RoundedCornerShape(16.dp)) {
