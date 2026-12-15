@@ -738,7 +738,7 @@ private fun AiCompositionOverlay(
     subjectBottom: Double,
     captureAspectRatio: String
 ) {
-    if (areaRatio <= 0.001) return
+    val hasDetectedSubject = areaRatio > 0.001
     val parts = captureAspectRatio.split(":").mapNotNull { it.toFloatOrNull() }
     val frameRatio = if (parts.size == 2 && parts.all { it > 0f }) parts[0] / parts[1] else 3f / 4f
     Canvas(modifier = modifier) {
@@ -752,8 +752,16 @@ private fun AiCompositionOverlay(
         val normalizedTop = subjectTop.toFloat().coerceIn(0f, 1f)
         val normalizedRight = subjectRight.toFloat().coerceIn(normalizedLeft + 0.01f, 1f)
         val normalizedBottom = subjectBottom.toFloat().coerceIn(normalizedTop + 0.01f, 1f)
-        val boxW = ((normalizedRight - normalizedLeft) * frameWidth).coerceIn(18.dp.toPx(), frameWidth * 0.96f)
-        val boxH = ((normalizedBottom - normalizedTop) * frameHeight).coerceIn(18.dp.toPx(), frameHeight * 0.96f)
+        val boxW = if (hasDetectedSubject) {
+            ((normalizedRight - normalizedLeft) * frameWidth).coerceIn(18.dp.toPx(), frameWidth * 0.96f)
+        } else {
+            (frameWidth * 0.30f).coerceIn(42.dp.toPx(), frameWidth * 0.72f)
+        }
+        val boxH = if (hasDetectedSubject) {
+            ((normalizedBottom - normalizedTop) * frameHeight).coerceIn(18.dp.toPx(), frameHeight * 0.96f)
+        } else {
+            (frameHeight * 0.24f).coerceIn(48.dp.toPx(), frameHeight * 0.58f)
+        }
         val left = (originX + normalizedLeft * frameWidth)
             .coerceIn(originX + 2.dp.toPx(), (originX + frameWidth - boxW - 2.dp.toPx()).coerceAtLeast(originX + 2.dp.toPx()))
         val top = (originY + normalizedTop * frameHeight)
@@ -761,34 +769,38 @@ private fun AiCompositionOverlay(
         val stroke = 2.dp.toPx()
         val corner = 14.dp.toPx()
         val guideColor = Color(0xFFB7F36B)
-        drawRoundRect(
-            color = guideColor.copy(alpha = 0.16f),
-            topLeft = Offset(left, top),
-            size = androidx.compose.ui.geometry.Size(boxW, boxH),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
-        )
-        val tick = 13.dp.toPx()
-        listOf(
-            Offset(left, top) to Offset(left + tick, top),
-            Offset(left, top) to Offset(left, top + tick),
-            Offset(left + boxW - tick, top) to Offset(left + boxW, top),
-            Offset(left + boxW, top) to Offset(left + boxW, top + tick),
-            Offset(left, top + boxH - tick) to Offset(left, top + boxH),
-            Offset(left, top + boxH) to Offset(left + tick, top + boxH),
-            Offset(left + boxW - tick, top + boxH) to Offset(left + boxW, top + boxH),
-            Offset(left + boxW, top + boxH - tick) to Offset(left + boxW, top + boxH)
-        ).forEach { (from, to) ->
-            drawLine(guideColor, from, to, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+        if (hasDetectedSubject) {
+            drawRoundRect(
+                color = guideColor.copy(alpha = 0.16f),
+                topLeft = Offset(left, top),
+                size = androidx.compose.ui.geometry.Size(boxW, boxH),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+            )
+            val tick = 13.dp.toPx()
+            listOf(
+                Offset(left, top) to Offset(left + tick, top),
+                Offset(left, top) to Offset(left, top + tick),
+                Offset(left + boxW - tick, top) to Offset(left + boxW, top),
+                Offset(left + boxW, top) to Offset(left + boxW, top + tick),
+                Offset(left, top + boxH - tick) to Offset(left, top + boxH),
+                Offset(left, top + boxH) to Offset(left + tick, top + boxH),
+                Offset(left + boxW - tick, top + boxH) to Offset(left + boxW, top + boxH),
+                Offset(left + boxW, top + boxH - tick) to Offset(left + boxW, top + boxH)
+            ).forEach { (from, to) ->
+                drawLine(guideColor, from, to, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+            }
         }
-        // Fixed target anchor: it does not reverse when the tracked subject reaches it.
+        // The recommendation frame remains visible even when the detector has not found a box.
         val targetX = originX + targetCenterX.toFloat().coerceIn(0.18f, 0.82f) * frameWidth
         val targetY = originY + targetCenterY.toFloat().coerceIn(0.18f, 0.82f) * frameHeight
         val targetLeft = (targetX - boxW * 0.46f).coerceIn(originX + 4.dp.toPx(), (originX + frameWidth - boxW * 0.92f - 4.dp.toPx()).coerceAtLeast(originX + 4.dp.toPx()))
         val targetTop = (targetY - boxH * 0.46f).coerceIn(originY + 4.dp.toPx(), (originY + frameHeight - boxH * 0.92f - 4.dp.toPx()).coerceAtLeast(originY + 4.dp.toPx()))
-        drawLine(guideColor.copy(alpha = 0.58f), Offset(cx, cy), Offset(targetX, targetY), strokeWidth = 1.dp.toPx())
+        if (hasDetectedSubject) {
+            drawLine(guideColor.copy(alpha = 0.58f), Offset(cx, cy), Offset(targetX, targetY), strokeWidth = 1.dp.toPx())
+        }
         drawRoundRect(
-            color = guideColor.copy(alpha = 0.78f),
+            color = guideColor.copy(alpha = if (hasDetectedSubject) 0.78f else 0.95f),
             topLeft = Offset(targetLeft, targetTop),
             size = androidx.compose.ui.geometry.Size(boxW * 0.92f, boxH * 0.92f),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner),
