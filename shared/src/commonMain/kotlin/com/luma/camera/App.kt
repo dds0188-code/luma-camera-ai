@@ -326,6 +326,46 @@ fun App(
                         aiGuideBoxLeft, aiGuideBoxTop, aiGuideBoxRight, aiGuideBoxBottom,
                         captureAspectRatio
                     )
+                    Column(
+                        modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
+                            .clip(RoundedCornerShape(12.dp)).background(Color(0xCC080B0F))
+                            .padding(horizontal = 11.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text("AI 실시간 가이드", color = Accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            adviceSummary.ifBlank { "장면과 피사체를 분석하고 있습니다." },
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2
+                        )
+                    }
+                    if (suggestedZoomRatio != null || suggestedExposureIndex != null) {
+                        Row(
+                            modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
+                                .clip(RoundedCornerShape(14.dp)).background(Color(0xDD080B0F))
+                                .padding(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            suggestedZoomRatio?.let { target ->
+                                Button(
+                                    onClick = { onApplySuggestedZoom(target) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF10170B)),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                                    shape = CircleShape
+                                ) { Text("줌 " + "%.1f".format(target) + "× 적용", style = MaterialTheme.typography.labelSmall) }
+                            }
+                            suggestedExposureIndex?.let { target ->
+                                Button(
+                                    onClick = { onApplySuggestedExposure(target) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Accent),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                                    shape = CircleShape
+                                ) { Text("노출 적용", style = MaterialTheme.typography.labelSmall) }
+                            }
+                        }
+                    }
                     if (focusPointVisible) {
                         Canvas(Modifier.fillMaxSize()) {
                             val ratioParts = captureAspectRatio.split(":").mapNotNull { it.toFloatOrNull() }
