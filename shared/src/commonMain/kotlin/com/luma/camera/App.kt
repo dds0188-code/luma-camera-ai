@@ -324,7 +324,7 @@ fun App(
                         aiGuideCenterX, aiGuideCenterY, aiGuideAreaRatio,
                         aiGuideTargetX, aiGuideTargetY,
                         aiGuideBoxLeft, aiGuideBoxTop, aiGuideBoxRight, aiGuideBoxBottom,
-                        captureAspectRatio
+                        captureAspectRatio, shootingIntent
                     )
                     Column(
                         modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
@@ -736,7 +736,8 @@ private fun AiCompositionOverlay(
     subjectTop: Double,
     subjectRight: Double,
     subjectBottom: Double,
-    captureAspectRatio: String
+    captureAspectRatio: String,
+    shootingIntent: ShootingIntent
 ) {
     val hasDetectedSubject = areaRatio > 0.001
     val parts = captureAspectRatio.split(":").mapNotNull { it.toFloatOrNull() }
@@ -791,18 +792,24 @@ private fun AiCompositionOverlay(
                 drawLine(guideColor, from, to, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
             }
         }
-        // The recommendation frame remains visible even when the detector has not found a box.
+        // The recommendation is a separate, scene-sized destination. Its geometry never
+        // inherits the live detector box, so object-box breathing cannot resize or shake it.
+        val targetSize = when (shootingIntent) {
+            ShootingIntent.PORTRAIT -> 0.28f to 0.34f
+            ShootingIntent.FOOD -> 0.34f to 0.27f
+            ShootingIntent.LANDSCAPE -> 0.34f to 0.23f
+            ShootingIntent.ARCHITECTURE -> 0.28f to 0.38f
+        }
+        val targetBoxW = (frameWidth * targetSize.first).coerceIn(42.dp.toPx(), frameWidth * 0.72f)
+        val targetBoxH = (frameHeight * targetSize.second).coerceIn(48.dp.toPx(), frameHeight * 0.72f)
         val targetX = originX + targetCenterX.toFloat().coerceIn(0.18f, 0.82f) * frameWidth
         val targetY = originY + targetCenterY.toFloat().coerceIn(0.18f, 0.82f) * frameHeight
-        val targetLeft = (targetX - boxW * 0.46f).coerceIn(originX + 4.dp.toPx(), (originX + frameWidth - boxW * 0.92f - 4.dp.toPx()).coerceAtLeast(originX + 4.dp.toPx()))
-        val targetTop = (targetY - boxH * 0.46f).coerceIn(originY + 4.dp.toPx(), (originY + frameHeight - boxH * 0.92f - 4.dp.toPx()).coerceAtLeast(originY + 4.dp.toPx()))
-        if (hasDetectedSubject) {
-            drawLine(guideColor.copy(alpha = 0.58f), Offset(cx, cy), Offset(targetX, targetY), strokeWidth = 1.dp.toPx())
-        }
+        val targetLeft = (targetX - targetBoxW * 0.5f).coerceIn(originX + 4.dp.toPx(), (originX + frameWidth - targetBoxW - 4.dp.toPx()).coerceAtLeast(originX + 4.dp.toPx()))
+        val targetTop = (targetY - targetBoxH * 0.5f).coerceIn(originY + 4.dp.toPx(), (originY + frameHeight - targetBoxH - 4.dp.toPx()).coerceAtLeast(originY + 4.dp.toPx()))
         drawRoundRect(
-            color = guideColor.copy(alpha = if (hasDetectedSubject) 0.78f else 0.95f),
+            color = guideColor.copy(alpha = 0.95f),
             topLeft = Offset(targetLeft, targetTop),
-            size = androidx.compose.ui.geometry.Size(boxW * 0.92f, boxH * 0.92f),
+            size = androidx.compose.ui.geometry.Size(targetBoxW, targetBoxH),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner),
             style = androidx.compose.ui.graphics.drawscope.Stroke(
                 width = 1.6.dp.toPx(),
