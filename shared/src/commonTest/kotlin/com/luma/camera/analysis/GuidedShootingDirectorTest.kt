@@ -359,7 +359,7 @@ class GuidedShootingDirectorTest {
         assertEquals(GuidedStage.COMPOSITION, state.stage)
     }
 
-    @Test fun compositionFallbackAcquiresFirstReliableSubjectTargetOnce() {
+    @Test fun compositionFallbackDoesNotJumpWhenSubjectAppearsLater() {
         val landscape = input(x = 0.50, y = 0.50, pitch = 0.0, area = 0.12, detected = false).copy(
             intent = ShootingIntent.LANDSCAPE
         )
@@ -376,14 +376,14 @@ class GuidedShootingDirectorTest {
             subjectCenterY = 0.30
         )
         state = GuidedShootingDirector.advance(state, detected)
-        assertEquals(0.38, state.targetCenterX, 0.001)
-        assertEquals(0.62, state.targetCenterY, 0.001)
-        assertTrue(state.targetDerivedFromSubject)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertEquals(0.50, state.targetCenterY, 0.001)
+        assertTrue(!state.targetDerivedFromSubject)
 
         val crossed = detected.copy(subjectCenterX = 0.85, subjectCenterY = 0.80)
         state = GuidedShootingDirector.advance(state, crossed)
-        assertEquals(0.38, state.targetCenterX, 0.001)
-        assertEquals(0.62, state.targetCenterY, 0.001)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertEquals(0.50, state.targetCenterY, 0.001)
     }
 
 
@@ -451,7 +451,7 @@ class GuidedShootingDirectorTest {
         assertEquals(0, state.stableFrames)
     }
 
-    @Test fun acquiredTargetIsUsedImmediatelyForCompositionStability() {
+    @Test fun initialSceneTargetRemainsFixedWhenDetectorLaterFindsSubject() {
         val scene = input(x = 0.50, y = 0.50, pitch = 0.0, detected = false).copy(
             intent = ShootingIntent.LANDSCAPE
         )
@@ -466,9 +466,9 @@ class GuidedShootingDirectorTest {
         state = GuidedShootingDirector.advance(state, acquired)
         assertEquals(GuidedStage.COMPOSITION, state.stage)
         assertEquals(0, state.stableFrames)
-        assertEquals(0.38, state.targetCenterX, 0.001)
-        assertEquals(0.38, state.targetCenterY, 0.001)
-        val aligned = acquired.copy(subjectCenterY = 0.38)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertEquals(0.50, state.targetCenterY, 0.001)
+        val aligned = acquired.copy(subjectCenterX = 0.50, subjectCenterY = 0.50)
         state = GuidedShootingDirector.advance(state, aligned)
         assertEquals(1, state.stableFrames)
     }
