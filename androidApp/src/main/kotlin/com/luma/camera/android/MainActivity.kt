@@ -413,7 +413,9 @@ private fun LumaCameraApplication() {
             // composition starts. The dashed target is the next alignment destination.
             aiGuideTargetX = state.targetCenterX
             aiGuideTargetY = state.targetCenterY
-            aiGuideTargetLocked = state.stage == GuidedStage.COMPOSITION || state.targetDerivedFromSubject
+            // Every guided session owns one destination from its first frame. Do not let
+            // transient detector confidence or stage changes make the overlay chase objects.
+            aiGuideTargetLocked = true
         }
     }
 
