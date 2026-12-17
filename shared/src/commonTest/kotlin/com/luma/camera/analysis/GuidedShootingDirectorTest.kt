@@ -400,8 +400,9 @@ class GuidedShootingDirectorTest {
             subjectCenterY = 0.30
         )
         state = GuidedShootingDirector.advance(state, acquired)
-        assertEquals(0.38, state.targetCenterX, 0.001)
-        assertEquals(0.62, state.targetCenterY, 0.001)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertEquals(0.50, state.targetCenterY, 0.001)
+        assertTrue(!state.targetDerivedFromSubject)
 
         val lost = acquired.copy(
             subjectDetected = false,
@@ -411,8 +412,9 @@ class GuidedShootingDirectorTest {
         )
         state = GuidedShootingDirector.advance(state, lost)
         assertEquals(GuidedStage.COMPOSITION, state.stage)
-        assertEquals(0.38, state.targetCenterX, 0.001)
-        assertEquals(0.62, state.targetCenterY, 0.001)
+        assertEquals(0.50, state.targetCenterX, 0.001)
+        assertEquals(0.50, state.targetCenterY, 0.001)
+        assertTrue(!state.targetDerivedFromSubject)
         assertTrue(state.instruction.contains("주요 피사체"))
     }
 
@@ -438,7 +440,7 @@ class GuidedShootingDirectorTest {
         assertEquals(GuidedStage.COMPOSITION, state.stage)
         assertEquals(0.38, state.targetCenterX, 0.001)
         assertEquals(0.62, state.targetCenterY, 0.001)
-        assertTrue(state.targetDerivedFromSubject)
+        assertTrue(!state.targetDerivedFromSubject)
     }
 
 
