@@ -84,20 +84,11 @@ object GuidedShootingDirector {
         // Never derive a precise placement target from a weak or missing detection.
         // Use a calm scene-specific fallback until the subject is trustworthy.
         val initialCompositionTarget = compositionTarget(input, reliableSubject)
-        // A scene-level fallback is provisional. Lock the first trustworthy subject-derived
-        // target once it appears, then keep it fixed for the entire composition stage.
-        val acquireCompositionTarget = previous.stage == GuidedStage.COMPOSITION &&
-            !previous.targetDerivedFromSubject && reliableSubject
-        val targetY = when {
-            acquireCompositionTarget -> initialCompositionTarget.second
-            previous.stage == GuidedStage.COMPOSITION -> previous.targetCenterY
-            else -> initialCompositionTarget.second
-        }
-        val targetX = when {
-            acquireCompositionTarget -> initialCompositionTarget.first
-            previous.stage == GuidedStage.COMPOSITION -> previous.targetCenterX
-            else -> initialCompositionTarget.first
-        }
+        // The composition destination is selected once in start() and remains immutable
+        // for every stage. Live detections describe the subject's movement, never the
+        // destination itself; otherwise detector jitter can make the guide chase the subject.
+        val targetX = previous.targetCenterX
+        val targetY = previous.targetCenterY
 
         if (previous.stage == GuidedStage.READY) {
             return previous.copy(instruction = "4단계 · 촬영 준비 완료 · 초점, 노출, 수평과 배경 가장자리를 확인하세요.")
@@ -135,17 +126,11 @@ object GuidedShootingDirector {
             GuidedStage.COMPOSITION
         } else nextStage
         val resolvedStable = if (resolvedStage != previous.stage) 0 else stable
-        val compositionTargetDerived = when {
-            previous.stage == GuidedStage.COMPOSITION -> previous.targetDerivedFromSubject || reliableSubject
-            resolvedStage == GuidedStage.COMPOSITION -> reliableSubject
-            else -> false
-        }
-        val compositionX = if (resolvedStage == GuidedStage.COMPOSITION && previous.stage != GuidedStage.COMPOSITION) {
-            compositionTarget(input, reliableSubject).first
-        } else targetX
-        val compositionY = if (resolvedStage == GuidedStage.COMPOSITION && previous.stage != GuidedStage.COMPOSITION) {
-            compositionTarget(input, reliableSubject).second
-        } else targetY
+        // Keep the provenance flag and coordinates from the initial recommendation.
+        // A newly detected object must not silently replace the user's chosen composition.
+        val compositionTargetDerived = previous.targetDerivedFromSubject
+        val compositionX = targetX
+        val compositionY = targetY
 
         val instruction = when (resolvedStage) {
             GuidedStage.ANGLE -> angleInstruction(input.intent, targetPitch, reliableSubject)
